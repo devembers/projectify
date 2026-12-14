@@ -9,16 +9,21 @@ interface GroupInputProps {
   onSubmit?: () => void;
 }
 
-export function GroupInput({ value, onChange, existingGroups, className, placeholder, onSubmit }: GroupInputProps) {
+export function GroupInput({
+  value,
+  onChange,
+  existingGroups,
+  className,
+  placeholder,
+  onSubmit,
+}: GroupInputProps) {
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const filteredGroups = useMemo(() => {
     if (!value.trim()) return existingGroups;
     const lower = value.toLowerCase();
-    return existingGroups.filter(
-      (g) => g.toLowerCase().includes(lower) && g.toLowerCase() !== lower,
-    );
+    return existingGroups.filter((g) => g.toLowerCase().includes(lower) && g.toLowerCase() !== lower);
   }, [value, existingGroups]);
 
   const showSuggestions = focused && filteredGroups.length > 0;
@@ -26,6 +31,7 @@ export function GroupInput({ value, onChange, existingGroups, className, placeho
   return (
     <div className="group-input">
       <input
+        aria-label="Group"
         ref={inputRef}
         className={className}
         type="text"

@@ -1,5 +1,6 @@
 import type { ViewMode } from '../App.js';
-import type { WebViewConfig, SortBy } from '../../shared/protocol.js';
+import type { WebViewConfig } from '../../shared/protocol.js';
+import type { Scope } from '../utils/projectHelpers.js';
 import { SearchBar } from './SearchBar.js';
 import { IconButton } from './IconButton.js';
 import { postMessage } from '../vscodeApi.js';
@@ -11,25 +12,26 @@ interface ToolbarProps {
   onSearchChange: (query: string) => void;
   config: WebViewConfig;
   onAddProject: () => void;
-  allCollapsed?: boolean;
+  allCollapsed: boolean;
   onToggleAllGroups?: () => void;
-  showRemoteTab?: boolean;
+  showRemoteTab: boolean;
+  scope: Scope;
+  onScopeChange: (scope: Scope) => void;
+  counts: Record<Scope, number>;
+  compact: boolean;
+  onToggleCompact: () => void;
 }
 
-const BASE_TABS: { mode: ViewMode; label: string; icon: string }[] = [
+const tabs: { mode: ViewMode; label: string; icon: string }[] = [
   { mode: 'groups', label: 'Groups', icon: 'folder' },
   { mode: 'tags', label: 'Tags', icon: 'tag' },
+  { mode: 'remote', label: 'Remote', icon: 'remote' },
 ];
-
-const SORT_CYCLE: SortBy[] = ['name', 'recency'];
-const SORT_LABELS: Record<SortBy, string> = {
-  recency: 'Recent',
-  name: 'Name',
-};
-const SORT_ICONS: Record<SortBy, string> = {
-  recency: 'history',
-  name: 'case-sensitive',
-};
+const scopes = [
+  ['all', 'All'],
+  ['open', 'Open'],
+  ['favorites', 'Favorites'],
+] as const;
 
 export function Toolbar({
   viewMode,
@@ -41,49 +43,72 @@ export function Toolbar({
   allCollapsed,
   onToggleAllGroups,
   showRemoteTab,
+  scope,
+  onScopeChange,
+  counts,
+  compact,
+  onToggleCompact,
 }: ToolbarProps) {
-  const tabs = showRemoteTab
-    ? [...BASE_TABS, { mode: 'remote' as ViewMode, label: 'Remote', icon: 'remote' }]
-    : BASE_TABS;
-
-  const cycleSortBy = () => {
-    const idx = SORT_CYCLE.indexOf(config.sortBy);
-    const next = SORT_CYCLE[(idx + 1) % SORT_CYCLE.length];
-    postMessage({ type: 'action:updateConfig', key: 'sortBy', value: next });
-  };
-
+  const byName = config.sortBy === 'name';
+  const remote = viewMode === 'remote';
   return (
     <div className="toolbar">
-      <div className="toolbar-tabs">
-        {tabs.map((tab) => (
-          <button
-            key={tab.mode}
-            className={`toolbar-tab ${viewMode === tab.mode ? 'toolbar-tab--active' : ''}`}
-            onClick={() => onViewModeChange(tab.mode)}
-          >
-            <span className={`codicon codicon-${tab.icon}`} /> {tab.label}
-          </button>
-        ))}
-      </div>
-      {viewMode !== 'remote' && (
+      <nav className="toolbar-tabs" aria-label="Project views">
+        {tabs
+          .filter(({ mode }) => mode !== 'remote' || showRemoteTab)
+          .map(({ mode, label, icon }) => (
+            <button
+              key={mode}
+              title={label}
+              aria-label={label}
+              aria-pressed={viewMode === mode}
+              className={`toolbar-tab ${viewMode === mode ? 'toolbar-tab--active' : ''}`}
+              onClick={() => onViewModeChange(mode)}
+            >
+              <span className={`codicon codicon-${icon}`} />
+              <span>{label}</span>
+            </button>
+          ))}
+        <IconButton icon="add" title="Add Project" onClick={onAddProject} />
+      </nav>
       <div className="toolbar-row">
-        <SearchBar value={searchQuery} onChange={onSearchChange} />
-        <IconButton
-          icon={SORT_ICONS[config.sortBy]}
-          title={`Sort: ${SORT_LABELS[config.sortBy]}`}
-          onClick={cycleSortBy}
-        />
-        {viewMode === 'groups' && onToggleAllGroups && (
-          <IconButton
-            icon={allCollapsed ? 'expand-all' : 'collapse-all'}
-            title={allCollapsed ? 'Expand All' : 'Collapse All'}
-            onClick={onToggleAllGroups}
-          />
-        )}
-        {viewMode === 'groups' && (
-          <IconButton icon="add" title="Add Project" onClick={onAddProject} />
+        <SearchBar value={searchQuery} onChange={onSearchChange} remote={remote} />
+        {!remote && (
+          <>
+            <IconButton
+              icon={byName ? 'case-sensitive' : 'history'}
+              title={byName ? 'Sorted by name · Switch to recent' : 'Sorted by recent · Switch to name'}
+              onClick={() =>
+                postMessage({
+                  type: 'action:updateConfig',
+                  key: 'sortBy',
+                  value: byName ? 'recency' : 'name',
+                })
+              }
+            />
+            <IconButton
+              icon={compact ? 'list-flat' : 'list-tree'}
+              title={compact ? 'Show project details' : 'Compact rows'}
+              onClick={onToggleCompact}
+            />
+            {viewMode === 'groups' && onToggleAllGroups && (
+              <IconButton
+                icon={allCollapsed ? 'expand-all' : 'collapse-all'}
+                title={allCollapsed ? 'Expand All' : 'Collapse All'}
+                onClick={onToggleAllGroups}
+              />
+            )}
+          </>
         )}
       </div>
+      {!remote && counts.all > 0 && (
+        <div className="scopes" role="group" aria-label="Show projects">
+          {scopes.map(([value, label]) => (
+            <button key={value} aria-pressed={scope === value} onClick={() => onScopeChange(value)}>
+              {label} <span>{counts[value]}</span>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

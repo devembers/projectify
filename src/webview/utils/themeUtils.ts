@@ -81,13 +81,13 @@ export function getTagBadgeStyle(
     case 'light':
       return {
         backgroundColor: `${color}18`,
-        color: darkenHex(color, 0.3),
+        color: darkenHex(color, isLightColor(color) ? 0.5 : 0.3),
         border: `1px solid ${color}33`,
       };
     default: // dark
       return {
         backgroundColor: `${color}22`,
-        color,
+        color: isLightColor(color) ? color : `color-mix(in srgb, ${color}, white 45%)`,
         border: `1px solid ${color}44`,
       };
   }

@@ -31,3 +31,14 @@ export function isActive(project: Project, activePaths: string[]): boolean {
   const normalized = project.rootPath.replace(/\\/g, '/');
   return activePaths.some((p) => p.replace(/\\/g, '/') === normalized);
 }
+
+export type Scope = 'all' | 'open' | 'favorites';
+
+/** Match words across fields, including nested groups, paths and SSH aliases. */
+export function matchesProject(project: Project, query: string, aliases: string[] = []): boolean {
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  if (!terms[0]) return true;
+  const text = [project.name, project.rootPath, project.group, project.remoteHost, ...aliases, ...project.tags]
+    .join(' ').toLowerCase();
+  return terms.every((term) => text.includes(term));
+}

@@ -14,7 +14,7 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
   const [focused, setFocused] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const requestIdRef = useRef(0);
 
   // Listen for path completion responses
@@ -67,16 +67,12 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
     if (showSuggestions) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setHighlightIndex((prev) =>
-          prev < suggestions.length - 1 ? prev + 1 : 0,
-        );
+        setHighlightIndex((prev) => (prev < suggestions.length - 1 ? prev + 1 : 0));
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setHighlightIndex((prev) =>
-          prev > 0 ? prev - 1 : suggestions.length - 1,
-        );
+        setHighlightIndex((prev) => (prev > 0 ? prev - 1 : suggestions.length - 1));
         return;
       }
       if (e.key === 'Enter') {
@@ -111,6 +107,7 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
   return (
     <div className="path-input">
       <input
+        aria-label="Folder path"
         ref={inputRef}
         className={className}
         type="text"
@@ -119,7 +116,12 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onFocus={() => setFocused(true)}
-        onBlur={() => setTimeout(() => { setFocused(false); setSuggestions([]); }, 150)}
+        onBlur={() =>
+          setTimeout(() => {
+            setFocused(false);
+            setSuggestions([]);
+          }, 150)
+        }
       />
       {showSuggestions && (
         <div className="path-input__suggestions">

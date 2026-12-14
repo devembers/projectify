@@ -1,36 +1,24 @@
-import { useMemo } from 'react';
-import type { Project, Tag } from '../../types.js';
-import type { WebViewConfig } from '../../shared/protocol.js';
-import { ProjectCard } from './ProjectCard.js';
+import { useState } from 'react';
+import type { Project } from '../../types.js';
+import { ProjectList, type ListProps } from './ProjectList.js';
 import { TagManager } from './TagManager.js';
-import { sortProjects, isCurrent, isActive } from '../utils/projectHelpers.js';
-import { isLightColor } from '../utils/themeUtils.js';
+import { getDefaultColors, isLightColor, useTheme } from '../utils/themeUtils.js';
 
-interface TagFilterViewProps {
-  projects: Project[];
-  tags: Tag[];
-  config: WebViewConfig;
-  currentProjectPath: string | null;
-  activeProjectPaths: string[];
+interface TagFilterViewProps extends ListProps {
+  allProjects: Project[];
   selectedTags: string[];
   onSelectedTagsChange: (tags: string[]) => void;
-  searchQuery: string;
-  onConfigure: (projectId: string) => void;
-  remoteAliasMap: Record<string, string[]>;
 }
 
 export function TagFilterView({
-  projects,
-  tags,
-  config,
-  currentProjectPath,
-  activeProjectPaths,
+  allProjects,
   selectedTags,
   onSelectedTagsChange,
-  searchQuery,
-  onConfigure,
-  remoteAliasMap,
+  ...listProps
 }: TagFilterViewProps) {
+  const { tags } = listProps;
+  const colors = getDefaultColors(useTheme());
+  const [managing, setManaging] = useState(false);
   const toggleTag = (tagName: string) => {
     if (selectedTags.includes(tagName)) {
       onSelectedTagsChange(selectedTags.filter((t) => t !== tagName));
@@ -39,81 +27,53 @@ export function TagFilterView({
     }
   };
 
-  const filtered = useMemo(() => {
-    let result = projects;
-
-    // Filter by selected tags (OR logic)
-    if (selectedTags.length > 0) {
-      result = result.filter((p) =>
-        selectedTags.some((tag) => p.tags.includes(tag)),
-      );
-    }
-
-    // Filter by search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.rootPath.toLowerCase().includes(q) ||
-          p.tags.some((t) => t.toLowerCase().includes(q)),
-      );
-    }
-
-    return sortProjects(result, config.sortBy);
-  }, [projects, selectedTags, searchQuery, config.sortBy]);
-
   return (
     <div className="tag-filter-view">
       {tags.length > 0 && (
         <div className="filter-chips">
-          {tags.map((tag) => {
+          {tags.map((tag, index) => {
+            const color = tag.color ?? colors[index % colors.length];
             const active = selectedTags.includes(tag.name);
             return (
               <button
                 key={tag.name}
                 className={`filter-chip ${active ? 'filter-chip--active' : ''}`}
+                aria-pressed={active}
                 onClick={() => toggleTag(tag.name)}
-                style={active && tag.color ? { backgroundColor: tag.color, color: isLightColor(tag.color) ? '#1e1e1e' : '#ffffff' } : undefined}
+                style={
+                  active
+                    ? { backgroundColor: color, color: isLightColor(color) ? '#1e1e1e' : '#ffffff' }
+                    : undefined
+                }
               >
+                {active ? (
+                  <span className="codicon codicon-check" />
+                ) : (
+                  <span className="chip-dot" style={{ backgroundColor: color }} />
+                )}
                 {tag.name}
               </button>
             );
           })}
           {selectedTags.length > 0 && (
-            <button
-              className="filter-chip filter-chip--clear"
-              onClick={() => onSelectedTagsChange([])}
-            >
+            <button className="filter-chip filter-chip--clear" onClick={() => onSelectedTagsChange([])}>
               <span className="codicon codicon-close" /> Clear
             </button>
           )}
         </div>
       )}
 
-      <TagManager tags={tags} projects={projects} />
-
-      <div className="project-list tag-filter-view__projects">
-        {filtered.length === 0 ? (
-          <div className="project-list--empty">
-            {searchQuery || selectedTags.length > 0
-              ? 'No projects match the current filters'
-              : 'No projects found'}
-          </div>
-        ) : (
-          filtered.map((p) => (
-            <ProjectCard
-              key={p.id}
-              project={p}
-              tags={tags}
-              isCurrent={isCurrent(p, currentProjectPath)}
-              isActive={isActive(p, activeProjectPaths)}
-              onConfigure={onConfigure}
-              remoteAliases={p.remoteHost ? remoteAliasMap[p.remoteHost] ?? [] : []}
-            />
-          ))
-        )}
-      </div>
+      {tags.length > 0 && (
+        <button
+          className="tag-filter-view__management-toggle"
+          aria-expanded={managing}
+          onClick={() => setManaging(!managing)}
+        >
+          <span className={`codicon codicon-chevron-${managing ? 'down' : 'right'}`} /> Manage tags
+        </button>
+      )}
+      {(managing || !tags.length) && <TagManager tags={tags} projects={allProjects} />}
+      {allProjects.length > 0 && <ProjectList {...listProps} flat />}
     </div>
   );
 }

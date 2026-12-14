@@ -9,6 +9,7 @@ import { IconPicker } from './IconPicker.js';
 
 interface ProjectCardProps {
   project: Project;
+  showGroup: boolean;
   tags: Tag[];
   isCurrent: boolean;
   isActive: boolean;
@@ -16,8 +17,16 @@ interface ProjectCardProps {
   remoteAliases: string[];
 }
 
-
-export function ProjectCard({ project, tags, isCurrent, isActive, onConfigure, remoteAliases }: ProjectCardProps) {
+export function ProjectCard({
+  project,
+  showGroup,
+  tags,
+  isCurrent,
+  isActive,
+  onConfigure,
+  remoteAliases,
+}: ProjectCardProps) {
+  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [showIconPicker, setShowIconPicker] = useState(false);
@@ -56,9 +65,7 @@ export function ProjectCard({ project, tags, isCurrent, isActive, onConfigure, r
     .filter(Boolean)
     .join(' ');
 
-  const iconName = !project.isAvailable
-    ? 'warning'
-    : project.customIcon ?? 'code';
+  const iconName = !project.isAvailable ? 'warning' : (project.customIcon ?? 'code');
 
   const showEmoji = project.isAvailable && project.emoji;
 
@@ -66,7 +73,8 @@ export function ProjectCard({ project, tags, isCurrent, isActive, onConfigure, r
     <div>
       <div className={cardClass} onClick={handleOpen}>
         <div className="project-card__top-row">
-          <span
+          <button
+            aria-label={`Change icon for ${project.name}`}
             className="project-card__icon project-card__icon--clickable"
             onClick={(e) => {
               e.stopPropagation();
@@ -79,7 +87,7 @@ export function ProjectCard({ project, tags, isCurrent, isActive, onConfigure, r
             ) : (
               <span className={`codicon codicon-${iconName}`} />
             )}
-          </span>
+          </button>
 
           {(isCurrent || isActive) && (
             <span
@@ -97,25 +105,61 @@ export function ProjectCard({ project, tags, isCurrent, isActive, onConfigure, r
               />
             </div>
           ) : (
-            <span className="project-card__name" onDoubleClick={handleDoubleClick} title={project.name}>
+            <button
+              className="project-card__name"
+              data-navigate
+              aria-current={isCurrent || undefined}
+              onKeyDown={(e) => {
+                if (e.key === 'F2') {
+                  e.preventDefault();
+                  setEditing(true);
+                }
+              }}
+              onDoubleClick={handleDoubleClick}
+              title={`${project.rootPath}\nAlt+click to open in a new window · F2 to rename`}
+            >
               {project.name}
-            </span>
+            </button>
           )}
+          <div className="project-card__actions">
+            <IconButton
+              className={project.isFavorite ? 'starred' : 'on-hover'}
+              icon={project.isFavorite ? 'star-full' : 'star-empty'}
+              title={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={handleToggleFavorite}
+            />
+            <IconButton
+              className="on-hover"
+              icon="settings-gear"
+              title="Configure"
+              onClick={() => onConfigure(project.id)}
+            />
+            <button
+              className="icon-button"
+              aria-expanded={expanded}
+              title="More actions"
+              aria-label={`More actions for ${project.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpanded(!expanded);
+              }}
+            >
+              <span className="codicon codicon-ellipsis" />
+            </button>
+          </div>
         </div>
-
-        <div className="project-card__meta">
-          {project.remoteHost && (
-            <span className="project-card__remote">
-              {project.remoteHost}
-              {remoteAliases.length > 0 && (
-                <span className="project-card__remote-aliases">
-                  {' '}({remoteAliases.join(', ')})
-                </span>
-              )}
-            </span>
-          )}
-        </div>
-
+        {(project.remoteHost || (showGroup && project.group)) && (
+          <div className="project-card__meta">
+            {showGroup && project.group && <span>{project.group}</span>}
+            {project.remoteHost && (
+              <span className="project-card__remote">
+                <span className="codicon codicon-remote" />
+                {project.remoteHost}
+                {remoteAliases.length > 0 && ` (${remoteAliases.join(', ')})`}
+              </span>
+            )}
+          </div>
+        )}
         {project.tags.length > 0 && (
           <div className="project-card__tags">
             {project.tags.map((tagName) => (
@@ -123,35 +167,37 @@ export function ProjectCard({ project, tags, isCurrent, isActive, onConfigure, r
             ))}
           </div>
         )}
-
-        <div className="project-card__actions">
-          <IconButton
-            icon={project.isFavorite ? 'star-full' : 'star-empty'}
-            title={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-            onClick={handleToggleFavorite}
-          />
-          {project.terminalProfile && (
-            <IconButton icon="terminal" title="Open in Terminal" onClick={(e) => {
-              e.stopPropagation();
-              postMessage({ type: 'action:openInTerminal', projectId: project.id });
-            }} />
-          )}
-          {!project.remoteHost && (
-            <IconButton icon="folder-opened" title="Reveal in Finder" onClick={(e) => {
-              e.stopPropagation();
-              postMessage({ type: 'action:revealInExplorer', projectId: project.id });
-            }} />
-          )}
-          <IconButton icon="settings-gear" title="Configure" onClick={(e) => {
-            e.stopPropagation();
-            onConfigure(project.id);
-          }} />
-          <IconButton icon="trash" title="Remove" danger onClick={(e) => {
-            e.stopPropagation();
-            setConfirmingRemove(true);
-          }} />
-        </div>
       </div>
+      {expanded && (
+        <div className="project-tools">
+          <code>{project.rootPath}</code>
+          <div className="project-tools__row">
+            <IconButton
+              icon="link-external"
+              title="Open in New Window"
+              onClick={() =>
+                postMessage({ type: 'action:openProject', projectId: project.id, newWindow: true })
+              }
+            />
+            {(project.terminalProfile || !project.remoteHost) && (
+              <IconButton
+                icon="terminal"
+                title="Open in Terminal"
+                onClick={() => postMessage({ type: 'action:openInTerminal', projectId: project.id })}
+              />
+            )}
+            {!project.remoteHost && (
+              <IconButton
+                icon="folder-opened"
+                title="Reveal in File Manager"
+                onClick={() => postMessage({ type: 'action:revealInExplorer', projectId: project.id })}
+              />
+            )}
+            <IconButton icon="edit" title="Rename" onClick={() => setEditing(true)} />
+            <IconButton icon="trash" title="Remove" danger onClick={() => setConfirmingRemove(true)} />
+          </div>
+        </div>
+      )}
 
       {showIconPicker && (
         <div style={{ position: 'relative', zIndex: 20 }}>

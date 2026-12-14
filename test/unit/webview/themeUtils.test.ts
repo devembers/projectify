@@ -60,7 +60,8 @@ describe('getTagBadgeStyle', () => {
   it('light theme uses lighter bg with darkened text', () => {
     const style = getTagBadgeStyle(color, 'light');
     expect(style.backgroundColor).toBe(`${color}18`);
-    expect(style.color).toBe(darkenHex(color, 0.3));
+    expect(style.color).toBe(darkenHex(color, 0.5));
+    expect(getTagBadgeStyle('#005500', 'light').color).toBe(darkenHex('#005500', 0.3));
     expect(style.border).toBe(`1px solid ${color}33`);
   });
 

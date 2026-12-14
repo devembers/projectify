@@ -1,28 +1,29 @@
 import { useMemo } from 'react';
 import type { Project, Tag } from '../../types.js';
-import type { WebViewConfig } from '../../shared/protocol.js';
 import { ProjectCard } from './ProjectCard.js';
 import { GroupHeader } from './GroupHeader.js';
-import { sortProjects, isCurrent, isActive } from '../utils/projectHelpers.js';
+import { isCurrent, isActive } from '../utils/projectHelpers.js';
 import { postMessage } from '../vscodeApi.js';
 
-interface ProjectListProps {
+export interface ListProps {
   projects: Project[];
   tags: Tag[];
-  config: WebViewConfig;
   currentProjectPath: string | null;
   activeProjectPaths: string[];
-  searchQuery: string;
-  collapsedGroups: string[];
-  onToggleGroup: (groupName: string, recursive?: boolean) => void;
   onConfigure: (projectId: string) => void;
   remoteAliasMap: Record<string, string[]>;
+  resetFilters: () => void;
+}
+
+interface ProjectListProps extends ListProps {
+  flat: boolean;
+  collapsedGroups?: string[];
+  onToggleGroup?: (groupName: string, recursive?: boolean) => void;
 }
 
 interface GroupTreeNode {
   name: string;
   path: string;
-  depth: number;
   children: GroupTreeNode[];
   projects: Project[];
 }
@@ -53,7 +54,6 @@ function buildGroupTree(projects: Project[]): { ungrouped: Project[]; roots: Gro
         const node: GroupTreeNode = {
           name: segments[i],
           path: currentPath,
-          depth: i,
           children: [],
           projects: [],
         };
@@ -74,7 +74,7 @@ function buildGroupTree(projects: Project[]): { ungrouped: Project[]; roots: Gro
 
   // Collect root nodes (depth === 0), sort alphabetically
   const roots = Array.from(nodeMap.values())
-    .filter((n) => n.depth === 0)
+    .filter((n) => !n.path.includes('/'))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   // Sort children recursively
@@ -102,92 +102,76 @@ function countAllProjects(node: GroupTreeNode): number {
 export function ProjectList({
   projects,
   tags,
-  config,
   currentProjectPath,
   activeProjectPaths,
-  searchQuery,
-  collapsedGroups,
+  flat,
+  collapsedGroups = [],
   onToggleGroup,
   onConfigure,
   remoteAliasMap,
+  resetFilters,
 }: ProjectListProps) {
-  // Filter by search query
-  const filtered = useMemo(() => {
-    if (!searchQuery.trim()) return projects;
-    const q = searchQuery.toLowerCase();
-    return projects.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.rootPath.toLowerCase().includes(q) ||
-        p.tags.some((t) => t.toLowerCase().includes(q)),
-    );
-  }, [projects, searchQuery]);
+  const favorites = projects.filter((p) => p.isFavorite);
+  const { ungrouped, roots } = useMemo(() => buildGroupTree(projects), [projects]);
 
-  // Sort: favorites first, then by config.sortBy
-  const sorted = useMemo(() => {
-    return sortProjects(filtered, config.sortBy);
-  }, [filtered, config.sortBy]);
-
-  // Separate favorites
-  const favorites = useMemo(() => sorted.filter((p) => p.isFavorite), [sorted]);
-
-  // Build group tree
-  const { ungrouped, roots } = useMemo(() => {
-    return buildGroupTree(sorted);
-  }, [sorted]);
-
-  if (filtered.length === 0) {
+  if (!projects.length) {
     return (
-      <div className="project-list--empty">
-        {searchQuery ? `No projects matching "${searchQuery}"` : 'No projects found'}
+      <div className="project-list--empty" role="status">
+        <span className="codicon codicon-search-stop" />
+        No matching projects
+        <button onClick={resetFilters}>Clear filters</button>
       </div>
     );
   }
 
-  function renderCard(p: Project, depth: number) {
+  function renderCard(p: Project) {
     return (
-      <div key={p.id} style={depth > 0 ? { paddingLeft: `${depth * 12}px` } : undefined}>
-        <ProjectCard
-          project={p}
-          tags={tags}
-          isCurrent={isCurrent(p, currentProjectPath)}
-          isActive={isActive(p, activeProjectPaths)}
-          onConfigure={onConfigure}
-          remoteAliases={p.remoteHost ? remoteAliasMap[p.remoteHost] ?? [] : []}
-        />
+      <ProjectCard
+        key={p.id}
+        project={p}
+        tags={tags}
+        showGroup={flat}
+        isCurrent={isCurrent(p, currentProjectPath)}
+        isActive={isActive(p, activeProjectPaths)}
+        onConfigure={onConfigure}
+        remoteAliases={p.remoteHost ? (remoteAliasMap[p.remoteHost] ?? []) : []}
+      />
+    );
+  }
+
+  if (flat) {
+    return (
+      <div className="project-list">
+        <div className="result-count" role="status">
+          {projects.length} {projects.length === 1 ? 'project' : 'projects'}
+        </div>
+        {projects.map(renderCard)}
       </div>
     );
   }
 
   function renderGroupNode(node: GroupTreeNode) {
     const collapsed = collapsedGroups.includes(node.path);
-    const totalCount = countAllProjects(node);
-
     return (
       <div key={node.path}>
-        <div style={node.depth > 0 ? { paddingLeft: `${node.depth * 12}px` } : undefined}>
-          <GroupHeader
-            label={node.name}
-            count={totalCount}
-            collapsed={collapsed}
-            onToggle={(recursive) => onToggleGroup(node.path, recursive)}
-            onRename={(newName) =>
-              postMessage({ type: 'action:renameGroup', oldPath: node.path, newName })
-            }
-          />
-        </div>
+        <GroupHeader
+          label={node.name}
+          count={countAllProjects(node)}
+          collapsed={collapsed}
+          onToggle={(recursive) => onToggleGroup?.(node.path, recursive)}
+          onRename={(newName) => postMessage({ type: 'action:renameGroup', oldPath: node.path, newName })}
+        />
         {!collapsed && (
-          <>
-            {node.projects.map((p) => renderCard(p, node.depth + 1))}
-            {node.children.map((child) => renderGroupNode(child))}
-          </>
+          <div className="tree-branch">
+            {node.projects.map(renderCard)}
+            {node.children.map(renderGroupNode)}
+          </div>
         )}
       </div>
     );
   }
 
   const favoritesCollapsed = collapsedGroups.includes('__favorites__');
-
   return (
     <div className="project-list">
       {favorites.length > 0 && (
@@ -196,17 +180,13 @@ export function ProjectList({
             label="Favorites"
             count={favorites.length}
             collapsed={favoritesCollapsed}
-            onToggle={(recursive) => onToggleGroup('__favorites__', recursive)}
+            onToggle={(recursive) => onToggleGroup?.('__favorites__', recursive)}
           />
-          {!favoritesCollapsed && favorites.map((p) => renderCard(p, 1))}
+          {!favoritesCollapsed && <div className="tree-branch">{favorites.map(renderCard)}</div>}
         </div>
       )}
-      {ungrouped.length > 0 && (
-        <div className="project-list__ungrouped">
-          {ungrouped.map((p) => renderCard(p, 0))}
-        </div>
-      )}
-      {roots.map((root) => renderGroupNode(root))}
+      {ungrouped.length > 0 && <div className="project-list__ungrouped">{ungrouped.map(renderCard)}</div>}
+      {roots.map(renderGroupNode)}
     </div>
   );
 }

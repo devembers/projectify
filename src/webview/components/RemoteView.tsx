@@ -32,12 +32,22 @@ function deduplicateHosts(hosts: SSHHost[]): ResolvedHost[] {
 }
 
 interface RemoteViewProps {
+  query: string;
   sshHosts: SSHHost[];
   remotePaths: Record<string, string>;
 }
 
-export function RemoteView({ sshHosts, remotePaths }: RemoteViewProps) {
-  const hosts = useMemo(() => deduplicateHosts(sshHosts), [sshHosts]);
+export function RemoteView({ sshHosts, remotePaths, query }: RemoteViewProps) {
+  const hosts = useMemo(
+    () =>
+      deduplicateHosts(sshHosts).filter((h) =>
+        [h.hostname, h.user, ...h.aliases, remotePaths[h.aliases[0]]]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
+      ),
+    [sshHosts, query, remotePaths],
+  );
   const [editingHost, setEditingHost] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -73,7 +83,7 @@ export function RemoteView({ sshHosts, remotePaths }: RemoteViewProps) {
     return (
       <div className="remote-view">
         <div className="remote-view__empty">
-          <span className="codicon codicon-info" /> No hosts found in ~/.ssh/config
+          <span className="codicon codicon-info" /> No matching hosts
         </div>
       </div>
     );
@@ -92,52 +102,23 @@ export function RemoteView({ sshHosts, remotePaths }: RemoteViewProps) {
           const isEditing = editingHost === primaryAlias;
 
           return (
-            <button
-              key={primaryAlias}
-              className="remote-view__card"
-              onClick={() => handleConnect(primaryAlias)}
-              title={`Connect to ${primaryAlias}`}
-            >
-              <div className="remote-view__card-header">
+            <article key={primaryAlias} className="remote-view__card">
+              <button
+                data-navigate
+                className="remote-view__card-header"
+                onClick={() => handleConnect(primaryAlias)}
+                title={`Connect to ${primaryAlias}`}
+              >
                 <span className="codicon codicon-remote" />
                 <span className="remote-view__card-title">{h.aliases.join(', ')}</span>
-              </div>
-              <div
-                className={`remote-view__card-path${isWarning ? ' remote-view__card-path--warning' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!isEditing) {
-                    startEditing(primaryAlias, displayPath);
-                  }
-                }}
-              >
-                {isEditing ? (
-                  <input
-                    ref={inputRef}
-                    className="remote-view__path-input"
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        saveEdit();
-                      } else if (e.key === 'Escape') {
-                        cancelEdit();
-                      }
-                    }}
-                    onBlur={saveEdit}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                ) : (
-                  <>
-                    {isWarning && <span className="codicon codicon-warning" />}
-                    Opens <code>{displayPath}</code>
-                    <span className="remote-view__edit-icon codicon codicon-edit" />
-                  </>
-                )}
-              </div>
+                <span className="codicon codicon-arrow-right" />
+              </button>
               <dl className="remote-view__card-details">
                 <dt>Host</dt>
-                <dd>{h.user ? `${h.user}@${h.hostname}` : h.hostname}{showPort ? `:${h.port}` : ''}</dd>
+                <dd>
+                  {h.user ? `${h.user}@${h.hostname}` : h.hostname}
+                  {showPort ? `:${h.port}` : ''}
+                </dd>
                 {h.identityFile && (
                   <>
                     <dt>Key</dt>
@@ -145,7 +126,31 @@ export function RemoteView({ sshHosts, remotePaths }: RemoteViewProps) {
                   </>
                 )}
               </dl>
-            </button>
+              {isEditing ? (
+                <input
+                  ref={inputRef}
+                  aria-label={`Path for ${primaryAlias}`}
+                  className="remote-view__path-input"
+                  value={editValue}
+                  onChange={(e) => setEditValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveEdit();
+                    if (e.key === 'Escape') cancelEdit();
+                  }}
+                  onBlur={saveEdit}
+                />
+              ) : (
+                <button
+                  className={`remote-view__card-path${isWarning ? ' remote-view__card-path--warning' : ''}`}
+                  title={`Edit path for ${primaryAlias}`}
+                  onClick={() => startEditing(primaryAlias, displayPath)}
+                >
+                  {isWarning && <span className="codicon codicon-warning" />}
+                  Opens <code>{displayPath}</code>
+                  <span className="remote-view__edit-icon codicon codicon-edit" />
+                </button>
+              )}
+            </article>
           );
         })}
       </div>

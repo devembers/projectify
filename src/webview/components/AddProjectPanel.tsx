@@ -125,6 +125,7 @@ export function AddProjectPanel({ sshHosts, browsedPath, projects, onClose }: Ad
       <input
         className="add-panel__input"
         type="text"
+        aria-label="Project name"
         placeholder="Project display name"
         value={name}
         onChange={(e) => {
@@ -157,13 +158,21 @@ export function AddProjectPanel({ sshHosts, browsedPath, projects, onClose }: Ad
       <div className="add-panel__tabs">
         <button
           className={`add-panel__tab ${tab === 'local' ? 'add-panel__tab--active' : ''}`}
-          onClick={() => { setTab('local'); setNameManuallyEdited(false); }}
+          aria-pressed={tab === 'local'}
+          onClick={() => {
+            setTab('local');
+            setNameManuallyEdited(false);
+          }}
         >
           <span className="codicon codicon-folder" /> Local
         </button>
         <button
           className={`add-panel__tab ${tab === 'ssh' ? 'add-panel__tab--active' : ''}`}
-          onClick={() => { setTab('ssh'); setNameManuallyEdited(false); }}
+          aria-pressed={tab === 'ssh'}
+          onClick={() => {
+            setTab('ssh');
+            setNameManuallyEdited(false);
+          }}
         >
           <span className="codicon codicon-remote" /> SSH
         </button>
@@ -185,11 +194,7 @@ export function AddProjectPanel({ sshHosts, browsedPath, projects, onClose }: Ad
             </button>
           </div>
           {sharedFields}
-          <button
-            className="add-panel__submit"
-            onClick={handleAddLocal}
-            disabled={!localPath.trim()}
-          >
+          <button className="add-panel__submit" onClick={handleAddLocal} disabled={!localPath.trim()}>
             Add Project
           </button>
         </div>
@@ -197,12 +202,14 @@ export function AddProjectPanel({ sshHosts, browsedPath, projects, onClose }: Ad
 
       {tab === 'ssh' && (
         <div className="add-panel__form">
-          <div className="add-panel__recommendation">
-            <span className="codicon codicon-lightbulb" />
-            <span>
-              For the best experience, connect to a remote host via the <strong>Remote</strong> tab to manage projects inside the remote host.
-            </span>
-          </div>
+          {resolvedHosts.length > 0 && (
+            <div className="add-panel__recommendation">
+              <span className="codicon codicon-lightbulb" />
+              <span>
+                To work directly on the host, connect from the <strong>Remote</strong> tab.
+              </span>
+            </div>
+          )}
           <label className="add-panel__label">SSH Host</label>
           {resolvedHosts.length > 0 ? (
             <div className="add-panel__host-list">
@@ -214,9 +221,7 @@ export function AddProjectPanel({ sshHosts, browsedPath, projects, onClose }: Ad
                 >
                   <span className="codicon codicon-vm" />
                   <span className="add-panel__host-name">{h.display}</span>
-                  <span className="add-panel__host-details">
-                    {h.aliases.join(', ')}
-                  </span>
+                  <span className="add-panel__host-details">{h.aliases.join(', ')}</span>
                 </button>
               ))}
             </div>
@@ -230,6 +235,7 @@ export function AddProjectPanel({ sshHosts, browsedPath, projects, onClose }: Ad
           <input
             className="add-panel__input"
             type="text"
+            aria-label="Remote path"
             placeholder="/home/user/project"
             value={remotePath}
             onChange={(e) => setRemotePath(e.target.value)}

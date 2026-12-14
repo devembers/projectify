@@ -1,11 +1,12 @@
 import { useRef } from 'react';
 
 interface SearchBarProps {
+  remote: boolean;
   value: string;
   onChange: (value: string) => void;
 }
 
-export function SearchBar({ value, onChange }: SearchBarProps) {
+export function SearchBar({ remote, value, onChange }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -17,10 +18,16 @@ export function SearchBar({ value, onChange }: SearchBarProps) {
         ref={inputRef}
         className="search-bar__input"
         type="text"
-        placeholder="Search projects..."
+        aria-label={remote ? 'Search hosts' : 'Search projects'}
+        placeholder={remote ? 'Search hosts' : 'Search projects'}
+        title={remote ? 'Find by alias, host or user' : 'Search by name, path, tag, host or group'}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onChange('');
+        }}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
+      {!value && <kbd aria-hidden="true">/</kbd>}
       {value && (
         <button
           className="search-bar__clear"

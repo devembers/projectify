@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0] - 2026-12-14
+
+### Added
+
+- Open and Favorites filters, compact rows, and keyboard navigation in the sidebar
+- Search across multiple project fields and SSH aliases, including collapsed groups
+- A live preview in Configure Project and a separate path editor for remote hosts
+
+### Changed
+
+- Added tree guides, group counts, and a highlight for the current project
+- Moved secondary actions into a details row and made tag management collapsible
+
 ## [0.2.10] - 2026-02-07
 
 ### Fixed

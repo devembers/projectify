@@ -30,10 +30,29 @@ export function GroupHeader({ label, count, collapsed, onToggle, onRename }: Gro
   };
 
   return (
-    <div className="group-header" onClick={handleClick}>
-      <span
-        className={`group-header__chevron ${collapsed ? 'group-header__chevron--collapsed' : ''}`}
-      >
+    <div
+      className="group-header"
+      onClick={handleClick}
+      role={editing ? undefined : 'button'}
+      tabIndex={editing ? undefined : 0}
+      data-navigate={editing ? undefined : true}
+      aria-expanded={!collapsed}
+      title={onRename ? 'Alt+click to toggle nested groups · F2 to rename' : label}
+      onKeyDown={(e) => {
+        if (editing) return;
+        if (e.key === 'F2' && onRename) setEditing(true);
+        else if (
+          e.key === 'Enter' ||
+          e.key === ' ' ||
+          (collapsed && e.key === 'ArrowRight') ||
+          (!collapsed && e.key === 'ArrowLeft')
+        )
+          onToggle(e.altKey);
+        else return;
+        e.preventDefault();
+      }}
+    >
+      <span className={`group-header__chevron ${collapsed ? 'group-header__chevron--collapsed' : ''}`}>
         <span className="codicon codicon-chevron-down" />
       </span>
       {editing ? (
@@ -45,9 +64,11 @@ export function GroupHeader({ label, count, collapsed, onToggle, onRename }: Gro
           />
         </span>
       ) : (
-        <span onDoubleClick={handleDoubleClick}>{label}</span>
+        <span className="group-header__label" onDoubleClick={handleDoubleClick}>
+          {label}
+        </span>
       )}
-      {!editing && count > 1 && <span className="group-header__count">{count}</span>}
+      {!editing && <span className="group-header__count">{count}</span>}
     </div>
   );
 }

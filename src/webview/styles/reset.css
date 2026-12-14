@@ -56,3 +56,21 @@ a:hover {
   font-size: var(--icon-size) !important;
   line-height: 1 !important;
 }
+
+input,
+select,
+textarea {
+  min-width: 0;
+}
+button:focus-visible,
+[role='button']:focus-visible {
+  outline: 1px solid var(--border-focus);
+  outline-offset: -1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

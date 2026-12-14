@@ -55,10 +55,6 @@ export function TagManager({ tags, projects }: TagManagerProps) {
 
   return (
     <div className="tag-manager">
-      <div className="tag-manager__header">
-        <span className="tag-manager__title">Tags</span>
-      </div>
-
       <div className="tag-manager__create">
         <input
           ref={inputRef}
@@ -74,27 +70,25 @@ export function TagManager({ tags, projects }: TagManagerProps) {
       </div>
 
       {tags.length === 0 ? (
-        <div className="tag-manager__empty">
-          No tags yet. Create one above to organize your projects.
-        </div>
+        <div className="tag-manager__empty">No tags yet. Create one above to organize your projects.</div>
       ) : (
         <div className="tag-manager__list">
           {tags.map((tag) => (
             <div key={tag.name}>
               <div className="tag-manager__item">
                 <div style={{ position: 'relative' }}>
-                  <div
+                  <button
+                    aria-label={`Change color of ${tag.name}`}
                     className="tag-manager__color"
                     style={{ backgroundColor: tag.color ?? tagColors[0] }}
-                    onClick={() =>
-                      setColorPickerTag(colorPickerTag === tag.name ? null : tag.name)
-                    }
+                    onClick={() => setColorPickerTag(colorPickerTag === tag.name ? null : tag.name)}
                     title="Change color"
                   />
                   {colorPickerTag === tag.name && (
                     <div className="color-picker">
                       {tagColors.map((color) => (
-                        <div
+                        <button
+                          title={color}
                           key={color}
                           className={`color-picker__swatch ${
                             tag.color === color ? 'color-picker__swatch--selected' : ''
@@ -123,17 +117,8 @@ export function TagManager({ tags, projects }: TagManagerProps) {
                 )}
 
                 <div className="tag-manager__actions">
-                  <IconButton
-                    icon="edit"
-                    title="Rename"
-                    onClick={() => setEditingTag(tag.name)}
-                  />
-                  <IconButton
-                    icon="trash"
-                    title="Delete"
-                    danger
-                    onClick={() => setConfirmDelete(tag.name)}
-                  />
+                  <IconButton icon="edit" title="Rename" onClick={() => setEditingTag(tag.name)} />
+                  <IconButton icon="trash" title="Delete" danger onClick={() => setConfirmDelete(tag.name)} />
                 </div>
               </div>
 
