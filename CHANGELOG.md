@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1] - 2026-12-15
+
+### Changed
+
+- Replaced the briefcase with a folder-shaped P in the Marketplace and the VS Code Activity Bar
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

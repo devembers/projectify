@@ -53,7 +53,7 @@ ext install DevEmbers.projectify
 
 ## Usage
 
-1. Click the Projectify icon in the activity bar (briefcase icon)
+1. Click the folder-shaped **P** in the Activity Bar to open Projectify
 2. Click **+** to add a project (local folder or SSH remote)
 3. Hover over a project and use the gear icon to configure groups, tags, icons, and more
 4. Click a project to open it — or use `Cmd+Alt+P` to focus the sidebar
