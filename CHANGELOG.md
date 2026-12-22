@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- Remove and restore SSH connections in the Remote view while preserving SSH configuration and saved projects
+- Reset a host’s starting folder, add a project directly from a connection, or enter a host manually
+- Copy Path in project actions and Projectify commands in the Command Palette
+
+### Changed
+
+- Aligned Groups, Tags, Remote, Add Project, Configure Project, pickers, and empty states with VS Code’s theme, density, and header preferences
+- Moved sorting, adding projects, compact rows, and group controls to the native view toolbar
+- Updated React, React DOM, Codicons, build tools, and tests
+
+### Fixed
+
+- Kept projects with identical paths on different hosts separate, including in the Open filter and status bar
+- Preserved SSH aliases when adding and switching projects and respected the configured window preference
+- Fixed keyboard navigation, stale path suggestions, tag colors, and clearing terminal settings
+- Saved nested group renames in one operation and guarded against overwriting unreadable project files
+
 ## [0.3.1] - 2026-12-15
 
 ### Changed

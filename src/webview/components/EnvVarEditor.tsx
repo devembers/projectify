@@ -49,6 +49,7 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
             <div key={key} className="env-var-editor__row">
               <span className="env-var-editor__key">{key}</span>
               <input
+                aria-label={`Value for ${key}`}
                 className="env-var-editor__value"
                 type="text"
                 value={value}
@@ -57,7 +58,7 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
               <button
                 className="env-var-editor__remove"
                 onClick={() => handleRemove(key)}
-                title="Remove"
+                title={`Remove ${key}`}
               >
                 <span className="codicon codicon-close" />
               </button>
@@ -69,6 +70,7 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
         <input
           className="env-var-editor__add-key"
           type="text"
+          aria-label="Variable name"
           placeholder="KEY"
           value={newKey}
           onChange={(e) => setNewKey(e.target.value)}
@@ -77,6 +79,7 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
         <input
           className="env-var-editor__add-value"
           type="text"
+          aria-label="Variable value"
           placeholder="value"
           value={newValue}
           onChange={(e) => setNewValue(e.target.value)}

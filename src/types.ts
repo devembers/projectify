@@ -39,5 +39,5 @@ export interface StorageData {
   projects: Project[];
   tags: Tag[];
   remote?: Record<string, string>;
+  removedHosts?: string[];
 }
-

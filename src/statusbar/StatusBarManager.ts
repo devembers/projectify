@@ -1,18 +1,14 @@
 import * as vscode from 'vscode';
 import { ProjectStore } from '../core/ProjectStore.js';
+import { currentLocation } from '../utils/workspace.js';
 import { COMMANDS, CONFIG } from '../constants.js';
 
 export class StatusBarManager implements vscode.Disposable {
   private statusBarItem: vscode.StatusBarItem;
   private disposables: vscode.Disposable[] = [];
 
-  constructor(
-    private store: ProjectStore,
-  ) {
-    this.statusBarItem = vscode.window.createStatusBarItem(
-      vscode.StatusBarAlignment.Left,
-      100,
-    );
+  constructor(private store: ProjectStore) {
+    this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
     this.statusBarItem.command = COMMANDS.switchProject;
     this.statusBarItem.name = 'Projectify';
 
@@ -35,13 +31,13 @@ export class StatusBarManager implements vscode.Disposable {
       return;
     }
 
-    const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (!workspacePath) {
+    const location = currentLocation();
+    if (!location) {
       this.statusBarItem.hide();
       return;
     }
 
-    const project = this.store.getProjectByPath(workspacePath);
+    const project = this.store.getProjectByPath(location.rootPath, location.remoteHost);
     if (!project) {
       this.statusBarItem.hide();
       return;

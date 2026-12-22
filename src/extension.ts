@@ -7,6 +7,8 @@ import { SSHConfigParser } from './core/SSHConfigParser.js';
 import { ProjectWebViewProvider } from './views/ProjectWebViewProvider.js';
 import { StatusBarManager } from './statusbar/StatusBarManager.js';
 import { registerCommands } from './commands/index.js';
+import { currentLocation } from './utils/workspace.js';
+import { locationKey } from './shared/location.js';
 import { VIEWS } from './constants.js';
 import { initLogger, log, logError, disposeLogger } from './utils/logger.js';
 
@@ -35,8 +37,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     context.subscriptions.push(windowTracker);
 
     // Register current window's project
-    const currentPath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
-    await windowTracker.register(currentPath);
+    const location = currentLocation();
+    await windowTracker.register(location ? locationKey(location) : null);
 
     // Initialize SSH config parser
     sshParser = new SSHConfigParser();
@@ -63,21 +65,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // Register all commands
     registerCommands(context, store, webviewProvider);
 
-    // Track current workspace as opened
-    await trackCurrentWorkspace(store);
+    if (storage.isReadable()) {
+      await trackCurrentWorkspace(store);
+    } else {
+      void vscode.window.showErrorMessage(
+        'Projectify could not read projects.json. Check the file before saving changes.',
+      );
+    }
 
-    // Reload store when the user saves the storage file in the editor
+    // Pick up changes from other VS Code windows before editing a stale copy.
     const storageFilePath = store.getStorageFilePath();
     context.subscriptions.push(
+      vscode.window.onDidChangeWindowState(({ focused }) => {
+        if (focused) void store?.load();
+      }),
       vscode.workspace.onDidSaveTextDocument((doc) => {
         if (doc.uri.fsPath === storageFilePath) {
-          store!.load();
+          void store?.load();
         }
       }),
     );
 
     // Check availability of existing projects
-    checkProjectAvailability(store);
+    void checkProjectAvailability(store).catch((err) => logError('Availability check failed', err));
 
     log('Projectify activated successfully');
   } catch (err) {
@@ -93,16 +103,13 @@ export async function deactivate(): Promise<void> {
 }
 
 async function trackCurrentWorkspace(store: ProjectStore): Promise<void> {
-  const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspacePath) {
-    const existing = store.getProjectByPath(workspacePath);
-    if (existing) {
-      await store.markOpened(workspacePath);
-    } else {
-      const project = await store.addProject(workspacePath);
-      await store.markOpened(project.rootPath);
-    }
+  const location = currentLocation();
+  if (!location) return;
+  const { rootPath, remoteHost } = location;
+  if (!store.getProjectByPath(rootPath, remoteHost)) {
+    await store.addProject(rootPath, undefined, remoteHost);
   }
+  await store.markOpened(rootPath, remoteHost);
 }
 
 async function checkProjectAvailability(store: ProjectStore): Promise<void> {

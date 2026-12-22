@@ -15,7 +15,7 @@ A zero-configuration project manager for VS Code. Organize, group, tag, and swit
 
 ## Groups
 
-Keep projects in nested groups and pin favorites to the top. Select **Open** to see projects across windows or **Favorites** to see just your pinned projects. Switch to **Compact rows** when you want more names on screen.
+Keep projects in nested groups and pin favorites to the top. Select **Open** to see projects across windows or **Favorites** to see just your pinned projects. Use **Compact Rows** in the view toolbar to hide details. Projectify also follows VS Code’s layout density, theme, and view header preferences.
 
 ![Groups View](resources/screenshots/groups.png)
 
@@ -25,9 +25,17 @@ Choose one or more tags to see projects with any of those tags. Combine tags wit
 
 ![Tags View](resources/screenshots/tags.png)
 
+## Remote
+
+Select an SSH host to connect in a new window. Click its path to change the starting folder, or use the reset arrow to return to the default. Use **+** beside a connection to save a project on that host. You can also type an SSH alias or hostname directly in **Add Project**.
+
+To remove a connection, click the trash icon beside the host and confirm **Remove**. The connection and its listed aliases move to **Removed**, where you can **Restore** them later. Your SSH config, saved paths, and projects stay intact. Use **Open SSH config** to edit the underlying file yourself.
+
+![Remote connections](resources/screenshots/remote.png)
+
 ## Configure
 
-Customize each project with icons, emoji, tags, groups, terminal profile, and environment variables.
+Customize a project’s icon, emoji, tags, group, and location. Local projects also support a shell path and environment variables for **Open in Terminal**.
 
 ![Configure Project](resources/screenshots/configure-project.png)
 
@@ -40,7 +48,7 @@ Customize each project with icons, emoji, tags, groups, terminal profile, and en
 - **Search** — combine words from project names, paths, tags, groups, and SSH hosts
 - **SSH & Remote** — add remote projects and open them via SSH
 - **Custom icons & emoji** — personalize each project with codicons or emoji
-- **Open in Terminal** — launch a terminal at any project path with custom shell and environment variables
+- **Open in Terminal** — launch a terminal in a local project with a custom shell and environment variables
 - **Sort by name or recency** — your choice, persisted across sessions
 
 ## Install
@@ -54,9 +62,10 @@ ext install DevEmbers.projectify
 ## Usage
 
 1. Click the folder-shaped **P** in the Activity Bar to open Projectify
-2. Click **+** to add a project (local folder or SSH remote)
+2. Click **+** in the Projectify title bar to add a local folder or SSH project
 3. Hover over a project and use the gear icon to configure groups, tags, icons, and more
-4. Click a project to open it — or use `Cmd+Alt+P` to focus the sidebar
+4. Click a project to open it, or use **More actions** (…) to copy its path, rename it, or remove it from Projectify
+5. Use **Projectify** commands in the Command Palette to switch projects, manage tags, and open settings
 
 ## Keyboard Shortcuts
 
@@ -64,7 +73,7 @@ ext install DevEmbers.projectify
 | ---------------- | ----------- | ------------- |
 | Focus Projectify | `Cmd+Alt+P` | `Ctrl+Alt+P`  |
 
-Inside the sidebar, press `/` to focus search. Searching shows each result once, including projects inside collapsed groups. Press `Enter` to open the first match, or use `↑` and `↓` to choose a row. Use `Alt+Enter` to open a project in a new window. Press `F2` to rename a focused project or group.
+Inside the sidebar, press `/` to focus search. Searching shows each result once, including projects inside collapsed groups. Press `Enter` to open the first match, or use `↑` and `↓` to choose a row. Use `Alt+Enter` to open a project in a new window. Press `F2` to rename a focused project or group. In the Remote view, `Enter` connects to the first matching host when you have a search query.
 
 ## Settings
 

@@ -1,11 +1,9 @@
 import * as vscode from 'vscode';
+import { displayPath } from '../shared/location.js';
 import { Project } from '../types.js';
 import { ProjectStore } from '../core/ProjectStore.js';
 
-export async function removeProject(
-  store: ProjectStore,
-  project?: Project,
-): Promise<void> {
+export async function removeProject(store: ProjectStore, project?: Project): Promise<void> {
   if (!project) {
     // Show Quick Pick to select a project to remove
     const projects = store.getAllProjects();
@@ -16,7 +14,7 @@ export async function removeProject(
 
     const items = projects.map((p) => ({
       label: p.name,
-      description: p.rootPath,
+      description: displayPath(p),
       project: p,
     }));
 

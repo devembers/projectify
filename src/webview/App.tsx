@@ -2,7 +2,14 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { postMessage, onMessage, getPersistedState, setPersistedState } from './vscodeApi.js';
 import type { Project, Tag, SSHHost } from '../types.js';
 import type { WebViewConfig, HostToWebviewMessage } from '../shared/protocol.js';
-import { isActive, isCurrent, matchesProject, sortProjects, type Scope } from './utils/projectHelpers.js';
+import {
+  isActive,
+  isCurrent,
+  matchesProject,
+  sortProjects,
+  type Scope,
+} from './utils/projectHelpers.js';
+import { hostPath } from './utils/hosts.js';
 import { Toolbar } from './components/Toolbar.js';
 import { ProjectList } from './components/ProjectList.js';
 import { EmptyState } from './components/EmptyState.js';
@@ -23,6 +30,9 @@ interface PersistedState {
 
 const DEFAULT_CONFIG: WebViewConfig = {
   sortBy: 'name',
+  dense: false,
+  uppercaseHeaders: false,
+  modern: true,
 };
 
 export function App() {
@@ -47,8 +57,11 @@ export function App() {
   const [hostQuery, setHostQuery] = useState('');
   const [searchQuery, setSearchQuery] = useState(persisted?.searchQuery ?? '');
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(persisted?.collapsedGroups ?? []);
-  const [selectedFilterTags, setSelectedFilterTags] = useState<string[]>(persisted?.selectedFilterTags ?? []);
-  const [showAddPanel, setShowAddPanel] = useState(false);
+  const [selectedFilterTags, setSelectedFilterTags] = useState<string[]>(
+    persisted?.selectedFilterTags ?? [],
+  );
+  const [removedHosts, setRemovedHosts] = useState<string[]>([]);
+  const [addPanel, setAddPanel] = useState<{ host?: string; path?: string } | null>(null);
   const [configuringProjectId, setConfiguringProjectId] = useState<string | null>(null);
   const [browsedPath, setBrowsedPath] = useState<string | null>(null);
 
@@ -63,16 +76,11 @@ export function App() {
     });
   }, [compact, viewMode, searchQuery, collapsedGroups, selectedFilterTags]);
 
-  // If remote tab is active but no SSH hosts exist, fall back to groups
-  useEffect(() => {
-    if (initialized && viewMode === 'remote' && sshHosts.length === 0) {
-      setViewMode('groups');
-    }
-  }, [initialized, viewMode, sshHosts]);
-
   useEffect(() => {
     if (initialized) {
-      setSelectedFilterTags((selected) => selected.filter((name) => tags.some((tag) => tag.name === name)));
+      setSelectedFilterTags((selected) =>
+        selected.filter((name) => tags.some((tag) => tag.name === name)),
+      );
     }
   }, [initialized, tags]);
 
@@ -92,6 +100,7 @@ export function App() {
           setActiveProjectPaths(msg.activeProjectPaths);
           setSshHosts(msg.sshHosts);
           setRemotePaths(msg.remotePaths);
+          setRemovedHosts(msg.removedHosts ?? []);
           break;
         case 'state:projects':
           setProjects(msg.projects);
@@ -111,12 +120,13 @@ export function App() {
           break;
         case 'state:remotePaths':
           setRemotePaths(msg.remotePaths);
+          setRemovedHosts(msg.removedHosts ?? []);
           break;
         case 'state:browsedPath':
           setBrowsedPath(msg.path);
           break;
-        case 'action:showAddPanel':
-          setShowAddPanel(true);
+        case 'action:setCompact':
+          setCompact(msg.compact);
           break;
       }
     });
@@ -172,15 +182,21 @@ export function App() {
     [allGroupPaths],
   );
 
-  const allCollapsed = allGroupPaths.length > 0 && allGroupPaths.every((p) => collapsedGroups.includes(p));
+  const allCollapsed =
+    allGroupPaths.length > 0 && allGroupPaths.every((p) => collapsedGroups.includes(p));
 
-  const toggleAllGroups = useCallback(() => {
-    if (allCollapsed) {
-      setCollapsedGroups([]);
-    } else {
-      setCollapsedGroups(allGroupPaths);
-    }
-  }, [allCollapsed, allGroupPaths]);
+  useEffect(
+    () =>
+      onMessage((msg) => {
+        if (msg.type === 'action:collapseGroups') {
+          setCollapsedGroups(msg.collapsed ? allGroupPaths : []);
+        } else if (msg.type === 'action:showAddPanel') {
+          setConfiguringProjectId(null);
+          setAddPanel(viewMode === 'remote' ? { host: '' } : {});
+        }
+      }),
+    [allGroupPaths, viewMode],
+  );
 
   const handleConfigure = useCallback((projectId: string) => {
     setConfiguringProjectId(projectId);
@@ -191,19 +207,28 @@ export function App() {
   }, []);
 
   const handleCloseAddPanel = useCallback(() => {
-    setShowAddPanel(false);
+    setAddPanel(null);
     setBrowsedPath(null);
   }, []);
 
-  // Build hostname/IP → alias list lookup from SSH config
+  const availableHosts = useMemo(() => {
+    const seen = new Set(removedHosts);
+    return sshHosts.filter((h) => {
+      if (seen.has(h.host)) return false;
+      seen.add(h.host);
+      return true;
+    });
+  }, [sshHosts, removedHosts]);
+
+  // Match both legacy projects saved by hostname and projects saved by alias.
   const remoteAliasMap = useMemo(() => {
-    const map: Record<string, string[]> = {};
-    for (const h of sshHosts) {
-      const key = h.hostname ?? h.host;
-      if (!map[key]) map[key] = [];
-      if (key !== h.host) map[key].push(h.host);
+    const aliases: Record<string, string[]> = Object.create(null);
+    for (const { host, hostname } of sshHosts) {
+      if (!hostname || hostname === host) continue;
+      (aliases[hostname] ??= []).push(host);
+      (aliases[host] ??= []).push(hostname);
     }
-    return map;
+    return aliases;
   }, [sshHosts]);
 
   const scopes = useMemo(
@@ -238,7 +263,8 @@ export function App() {
   // When VS Code first focuses this webview, the active element is the document body.
   useEffect(() => {
     function focusSearch(e: KeyboardEvent) {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return;
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented)
+        return;
       if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))
         return;
       const search = document.querySelector<HTMLInputElement>('.search-bar__input');
@@ -257,7 +283,17 @@ export function App() {
     const searching = target.matches('.search-bar__input');
     const search = e.currentTarget.querySelector<HTMLInputElement>('.search-bar__input');
     if (!searching && !target.matches('[data-navigate]')) return;
-    if (searching && e.key === 'Enter' && viewMode !== 'remote' && searchQuery.trim() && filtered.length) {
+    if (searching && e.key === 'Enter' && viewMode === 'remote' && hostQuery.trim()) {
+      e.preventDefault();
+      e.currentTarget.querySelector<HTMLButtonElement>('button.remote-view__card-title')?.click();
+    }
+    if (
+      searching &&
+      e.key === 'Enter' &&
+      viewMode !== 'remote' &&
+      searchQuery.trim() &&
+      filtered.length
+    ) {
       e.preventDefault();
       postMessage({ type: 'action:openProject', projectId: filtered[0].id, newWindow: e.altKey });
     }
@@ -274,10 +310,37 @@ export function App() {
     ? (projects.find((p) => p.id === configuringProjectId) ?? null)
     : null;
 
+  const screen = configuringProject || addPanel ? 'editor' : viewMode;
+  const rows =
+    (screen === 'groups' || screen === 'tags') && projects.length
+      ? compact
+        ? 'compact'
+        : 'details'
+      : null;
+  const groups =
+    screen === 'groups' && !flat && allGroupPaths.length
+      ? allCollapsed
+        ? 'collapsed'
+        : 'expanded'
+      : null;
+  useEffect(() => {
+    if (initialized) postMessage({ type: 'state:toolbar', screen, rows, groups });
+  }, [initialized, screen, rows, groups]);
+
+  const appClass = [
+    'app',
+    config.dense && 'app--dense',
+    config.uppercaseHeaders && 'app--uppercase',
+    config.modern === false && 'app--classic',
+    compact && 'app--compact',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   // Show config panel if a project is being configured
   if (configuringProject) {
     return (
-      <div className="app">
+      <div className={appClass}>
         <ProjectConfigPanel
           project={configuringProject}
           tags={tags}
@@ -289,11 +352,19 @@ export function App() {
   }
 
   // Show add project panel
-  if (showAddPanel) {
+  if (addPanel) {
     return (
-      <div className="app">
+      <div className={appClass}>
         <AddProjectPanel
-          sshHosts={sshHosts}
+          sshHosts={availableHosts}
+          initialHost={addPanel.host}
+          initialPath={addPanel.path}
+          onAdded={() => {
+            handleCloseAddPanel();
+            resetFilters();
+            setCollapsedGroups([]);
+            setViewMode('groups');
+          }}
           browsedPath={browsedPath}
           projects={projects}
           onClose={handleCloseAddPanel}
@@ -304,7 +375,7 @@ export function App() {
 
   // Don't show empty state until we've received init from the extension host
   if (!initialized) {
-    return <div className="app" />;
+    return <div className={appClass} />;
   }
 
   const listProps = {
@@ -317,27 +388,20 @@ export function App() {
     resetFilters,
   };
   return (
-    <div className={`app${compact ? ' app--compact' : ''}`} onKeyDown={navigate}>
+    <div className={appClass} onKeyDown={navigate}>
       <Toolbar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         searchQuery={viewMode === 'remote' ? hostQuery : searchQuery}
         onSearchChange={viewMode === 'remote' ? setHostQuery : setSearchQuery}
-        config={config}
-        onAddProject={() => setShowAddPanel(true)}
-        allCollapsed={allCollapsed}
-        onToggleAllGroups={!flat && allGroupPaths.length ? toggleAllGroups : undefined}
-        showRemoteTab={sshHosts.length > 0}
         scope={scope}
         onScopeChange={setScope}
         counts={{ all: projects.length, open: scopes.open.length, favorites: scopes.favorites.length }}
-        compact={compact}
-        onToggleCompact={() => setCompact(!compact)}
       />
       <div className="app-content" key={viewMode}>
         {viewMode === 'groups' &&
           (projects.length === 0 ? (
-            <EmptyState onAddProject={() => setShowAddPanel(true)} />
+            <EmptyState onAddProject={() => setAddPanel({})} />
           ) : (
             <ProjectList
               {...listProps}
@@ -355,7 +419,14 @@ export function App() {
           />
         )}
         {viewMode === 'remote' && (
-          <RemoteView sshHosts={sshHosts} remotePaths={remotePaths} query={hostQuery} />
+          <RemoteView
+            sshHosts={sshHosts}
+            remotePaths={remotePaths}
+            query={hostQuery}
+            removedHosts={removedHosts}
+            onClear={() => setHostQuery('')}
+            onAdd={(host) => setAddPanel({ host: host.host, path: hostPath(host, remotePaths) })}
+          />
         )}
       </div>
     </div>

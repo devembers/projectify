@@ -5,13 +5,14 @@ import * as path from 'path';
 import { ProjectStore } from '../core/ProjectStore.js';
 import { WindowTracker } from '../core/WindowTracker.js';
 import { SSHConfigParser } from '../core/SSHConfigParser.js';
-import { CONFIG, VIEWS } from '../constants.js';
-import { log, logError } from '../utils/logger.js';
-import type {
-  HostToWebviewMessage,
-  WebviewToHostMessage,
-  WebViewConfig,
-} from '../shared/protocol.js';
+import { VIEWS } from '../constants.js';
+import { copyPath, openInTerminal, revealInFileExplorer } from '../commands/projectActions.js';
+import { openProject, openProjectInNewWindow } from '../commands/openProject.js';
+import { currentLocation, folderUri } from '../utils/workspace.js';
+import { expandHome } from '../utils/fs.js';
+import { locationKey, remotePath, validHost } from '../shared/location.js';
+import { logError } from '../utils/logger.js';
+import type { HostToWebviewMessage, WebviewToHostMessage, WebViewConfig } from '../shared/protocol.js';
 import type { Project } from '../types.js';
 
 export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
@@ -27,7 +28,26 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
     private readonly sshParser: SSHConfigParser,
   ) {}
 
-  public showAddPanel(): void {
+  public setCompact(compact: boolean): void {
+    this.postMessage({ type: 'action:setCompact', compact });
+  }
+
+  public collapseGroups(collapsed: boolean): void {
+    this.postMessage({ type: 'action:collapseGroups', collapsed });
+  }
+
+  private pendingAdd = false;
+  private ready = false;
+
+  public async showAddPanel(): Promise<void> {
+    this.pendingAdd = true;
+    await vscode.commands.executeCommand(`${VIEWS.webview}.focus`);
+    this.showPendingPanel();
+  }
+
+  private showPendingPanel(): void {
+    if (!this.ready || !this.pendingAdd) return;
+    this.pendingAdd = false;
     this.postMessage({ type: 'action:showAddPanel' });
   }
 
@@ -48,7 +68,12 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
     // Listen for messages from webview
     this.disposables.push(
       webviewView.webview.onDidReceiveMessage((msg: WebviewToHostMessage) => {
-        this.handleMessage(msg).catch((err) => logError('handleMessage failed', err));
+        this.handleMessage(msg).catch((err) => {
+          logError('handleMessage failed', err);
+          void vscode.window.showErrorMessage(
+            `Projectify: ${err instanceof Error ? err.message : 'Action failed'}`,
+          );
+        });
       }),
     );
 
@@ -60,7 +85,14 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
       this.windowTracker.onDidChange(() => this.pushActiveProjects()),
       this.sshParser.onDidChange(() => this.pushSshHosts()),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('projectify.sortBy')) {
+        if (
+          [
+            'projectify.sortBy',
+            'window.density.layout',
+            'workbench.experimental.modernUI',
+            'workbench.experimental.modernUIUppercaseViewHeaders',
+          ].some((key) => e.affectsConfiguration(key))
+        ) {
           this.pushConfig();
         }
       }),
@@ -71,6 +103,7 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
         d.dispose();
       }
       this.disposables = [];
+      this.ready = false;
       this.webviewView = undefined;
     });
   }
@@ -81,23 +114,15 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
     switch (msg.type) {
       case 'action:ready':
         await this.sendInitState();
+        this.ready = true;
+        this.showPendingPanel();
         break;
 
       case 'action:openProject': {
         const project = this.store.getProject(msg.projectId);
         if (project) {
-          let uri: vscode.Uri;
-          if (project.remoteHost) {
-            uri = vscode.Uri.parse(
-              `vscode-remote://ssh-remote+${project.remoteHost}${project.rootPath}`,
-            );
-          } else {
-            uri = vscode.Uri.file(project.rootPath);
-          }
-          await this.store.markOpened(project.rootPath);
-          await vscode.commands.executeCommand('vscode.openFolder', uri, {
-            forceNewWindow: msg.newWindow ?? false,
-          });
+          if (msg.newWindow) await openProjectInNewWindow(project, this.store);
+          else await openProject(project, this.store);
         }
         break;
       }
@@ -114,43 +139,14 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
         await this.store.removeProject(msg.projectId);
         break;
 
-      case 'action:copyPath': {
-        const p = this.store.getProject(msg.projectId);
-        if (p) {
-          const display = p.remoteHost ? `${p.remoteHost}:${p.rootPath}` : p.rootPath;
-          await vscode.env.clipboard.writeText(display);
-          vscode.window.showInformationMessage('Path copied to clipboard');
-        }
-        break;
-      }
-
-      case 'action:openInTerminal': {
-        const p = this.store.getProject(msg.projectId);
-        if (p) {
-          const opts: vscode.TerminalOptions = {
-            name: p.name,
-            cwd: p.remoteHost ? undefined : p.rootPath,
-          };
-          if (p.terminalProfile) {
-            opts.shellPath = p.terminalProfile;
-          }
-          if (p.envVars && Object.keys(p.envVars).length > 0) {
-            opts.env = p.envVars;
-          }
-          const terminal = vscode.window.createTerminal(opts);
-          terminal.show();
-        }
-        break;
-      }
-
+      case 'action:copyPath':
+      case 'action:openInTerminal':
       case 'action:revealInExplorer': {
-        const p = this.store.getProject(msg.projectId);
-        if (p && !p.remoteHost) {
-          await vscode.commands.executeCommand(
-            'revealFileInOS',
-            vscode.Uri.file(p.rootPath),
-          );
-        }
+        const project = this.store.getProject(msg.projectId);
+        if (!project) break;
+        if (msg.type === 'action:copyPath') await copyPath(project);
+        else if (msg.type === 'action:openInTerminal') openInTerminal(project);
+        else await revealInFileExplorer(project);
         break;
       }
 
@@ -174,52 +170,39 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
         await this.store.updateTagColor(msg.name, msg.color);
         break;
 
-      case 'action:addProject':
-        await vscode.commands.executeCommand('projectify.addProject');
+      case 'state:toolbar':
+        await Promise.all([
+          vscode.commands.executeCommand('setContext', 'projectify.screen', msg.screen),
+          vscode.commands.executeCommand('setContext', 'projectify.rows', msg.rows),
+          vscode.commands.executeCommand('setContext', 'projectify.groups', msg.groups),
+        ]);
         break;
-
-      case 'action:openSettings':
-        await vscode.commands.executeCommand(
-          'workbench.action.openSettings',
-          'projectify',
-        );
-        break;
-
-      case 'action:updateConfig': {
-        const target = vscode.ConfigurationTarget.Global;
-        await vscode.workspace
-          .getConfiguration()
-          .update(`projectify.${msg.key}`, msg.value, target);
-        break;
-      }
 
       case 'action:setProjectIcon':
         await this.store.updateProject(msg.projectId, {
           customIcon: msg.icon ?? undefined,
+          emoji: undefined,
         });
         break;
 
-      case 'action:addLocalProject': {
-        const project = await this.store.addProject(msg.path, msg.name);
-        if (msg.group) {
-          await this.store.updateProject(project.id, { group: msg.group });
-        }
-        break;
-      }
-
+      case 'action:addLocalProject':
       case 'action:addSshProject': {
-        const updates: Partial<import('../types.js').Project> = { remoteHost: msg.host };
-        if (msg.group) {
-          updates.group = msg.group;
+        const local = msg.type === 'action:addLocalProject';
+        const rootPath = local ? path.normalize(expandHome(msg.path)) : msg.remotePath;
+        const host = local ? undefined : msg.host;
+        if (!local && (!validHost(msg.host) || !rootPath.startsWith('/'))) {
+          throw new Error('Enter an SSH host and an absolute remote path.');
         }
-        const project = await this.store.addProject(msg.remotePath, msg.name);
-        await this.store.updateProject(project.id, updates);
+        if (this.store.getProjectByPath(rootPath, host)) {
+          throw new Error('A project already exists at this location.');
+        }
+        const project = await this.store.addProject(rootPath, msg.name, host, msg.group);
+        if (local) await this.refreshAvailability(project);
         break;
       }
 
       case 'action:browseLocalFolder': {
-        const homeDir = require('os').homedir();
-        const defaultUri = vscode.Uri.file(`${homeDir}/Downloads`);
+        const defaultUri = vscode.Uri.file(os.homedir());
         const uris = await vscode.window.showOpenDialog({
           defaultUri,
           canSelectFolders: true,
@@ -236,40 +219,30 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
         break;
       }
 
-      case 'action:renameGroup': {
-        const { oldPath, newName } = msg;
-        // Build the new path: replace the last segment of oldPath with newName
-        const segments = oldPath.split('/');
-        segments[segments.length - 1] = newName;
-        const newPath = segments.join('/');
-        // Update all projects whose group starts with oldPath
-        const allProjects = this.store.getAllProjects();
-        for (const p of allProjects) {
-          if (!p.group) continue;
-          if (p.group === oldPath) {
-            await this.store.updateProject(p.id, { group: newPath });
-          } else if (p.group.startsWith(oldPath + '/')) {
-            await this.store.updateProject(p.id, {
-              group: newPath + p.group.slice(oldPath.length),
-            });
-          }
-        }
+      case 'action:renameGroup':
+        await this.store.renameGroup(msg.oldPath, msg.newName);
+        break;
+
+      case 'action:setHostsRemoved':
+        await this.store.setHostsRemoved(msg.aliases, msg.removed);
+        break;
+
+      case 'action:editSshConfig': {
+        const uri = vscode.Uri.file(this.sshParser.configPath);
+        const document = await vscode.workspace.openTextDocument(
+          fs.existsSync(uri.fsPath) ? uri : uri.with({ scheme: 'untitled' }),
+        );
+        await vscode.window.showTextDocument(document);
         break;
       }
 
       case 'action:connectRemoteHost': {
         const hosts = await this.sshParser.getHosts();
         const host = hosts.find((h) => h.host === msg.host);
-        let folderPath = this.store.getRemotePath(msg.host);
-        if (!folderPath) {
-          folderPath = host?.user ? `/home/${host.user}` : '/';
-        }
-        const uri = vscode.Uri.parse(
-          `vscode-remote://ssh-remote+${msg.host}${folderPath}`,
-        );
-        await vscode.commands.executeCommand('vscode.openFolder', uri, {
-          forceNewWindow: true,
-        });
+        if (!host || this.store.getRemovedHosts().includes(msg.host)) return;
+        const rootPath = this.store.getRemotePath(msg.host) || remotePath(host.user);
+        const uri = folderUri({ remoteHost: msg.host, rootPath });
+        await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: true });
         break;
       }
 
@@ -279,13 +252,21 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
       }
 
       case 'action:updateProjectConfig': {
-        const { customIcon, emoji, remoteHost, group, ...rest } = msg.updates;
+        const { customIcon, emoji, remoteHost, group, terminalProfile, envVars, ...rest } = msg.updates;
         const updates: Partial<Project> = { ...rest };
         if (customIcon !== undefined) updates.customIcon = customIcon ?? undefined;
         if (emoji !== undefined) updates.emoji = emoji ?? undefined;
         if (remoteHost !== undefined) updates.remoteHost = remoteHost ?? undefined;
         if (group !== undefined) updates.group = group ?? undefined;
-        await this.store.updateProject(msg.projectId, updates);
+        if (terminalProfile !== undefined) updates.terminalProfile = terminalProfile ?? undefined;
+        if (envVars !== undefined) updates.envVars = envVars ?? undefined;
+        const current = this.store.getProject(msg.projectId);
+        if (updates.rootPath && !(remoteHost === undefined ? current?.remoteHost : remoteHost)) {
+          updates.rootPath = path.normalize(expandHome(updates.rootPath));
+        }
+        const project = await this.store.updateProject(msg.projectId, updates);
+        if (project && (updates.rootPath || remoteHost !== undefined))
+          await this.refreshAvailability(project);
         break;
       }
 
@@ -299,6 +280,16 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
         break;
       }
     }
+  }
+
+  private async refreshAvailability(project: Project): Promise<void> {
+    const available = project.remoteHost
+      ? true
+      : await fs.promises.stat(project.rootPath).then(
+          (stat) => stat.isDirectory(),
+          () => false,
+        );
+    await this.store.setAvailability(project.id, available);
   }
 
   private async completePath(input: string): Promise<string[]> {
@@ -331,9 +322,7 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
       });
 
       // Fuzzy match and sort: prefix matches first, then includes
-      const matched = query
-        ? dirs.filter((d) => d.name.toLowerCase().includes(query))
-        : dirs;
+      const matched = query ? dirs.filter((d) => d.name.toLowerCase().includes(query)) : dirs;
 
       matched.sort((a, b) => {
         if (query) {
@@ -356,7 +345,6 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
   // ── State pushing ──
 
   private async sendInitState(): Promise<void> {
-    const projects = this.store.getAllProjects();
     let activeProjectPaths: string[] = [];
     let sshHosts: import('../types.js').SSHHost[] = [];
     try {
@@ -371,13 +359,14 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
     }
     this.postMessage({
       type: 'state:init',
-      projects,
+      projects: this.store.getAllProjects(),
       tags: this.store.getTags(),
       config: this.getConfig(),
       currentProjectPath: this.getCurrentProjectPath(),
       activeProjectPaths,
       sshHosts,
       remotePaths: this.store.getRemotePaths(),
+      removedHosts: this.store.getRemovedHosts(),
     });
   }
 
@@ -423,6 +412,7 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
     this.postMessage({
       type: 'state:remotePaths',
       remotePaths: this.store.getRemotePaths(),
+      removedHosts: this.store.getRemovedHosts(),
     });
   }
 
@@ -433,25 +423,27 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
   // ── Helpers ──
 
   private getConfig(): WebViewConfig {
-    const config = vscode.workspace.getConfiguration('projectify');
+    const config = vscode.workspace.getConfiguration();
+    const modern = config.get('workbench.experimental.modernUI', true);
     return {
-      sortBy: config.get('sortBy', 'name'),
+      sortBy: config.get('projectify.sortBy', 'name'),
+      modern,
+      dense: config.get<string>('window.density.layout') === 'compact',
+      uppercaseHeaders:
+        !modern || config.get('workbench.experimental.modernUIUppercaseViewHeaders', false),
     };
   }
 
   private getCurrentProjectPath(): string | null {
-    return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+    const location = currentLocation();
+    return location ? locationKey(location) : null;
   }
 
   // ── HTML shell ──
 
   private getHtml(webview: vscode.Webview): string {
-    const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.js'),
-    );
-    const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.css'),
-    );
+    const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.js'));
+    const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview.css'));
     const nonce = getNonce();
 
     return `<!DOCTYPE html>
@@ -460,7 +452,7 @@ export class ProjectWebViewProvider implements vscode.WebviewViewProvider {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+    content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; img-src data:; script-src 'nonce-${nonce}';">
   <link rel="stylesheet" href="${styleUri}">
   <title>Projectify</title>
 </head>

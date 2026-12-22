@@ -1,11 +1,9 @@
 import * as vscode from 'vscode';
+import { displayPath } from '../shared/location.js';
 import { Project } from '../types.js';
 import { ProjectStore } from '../core/ProjectStore.js';
 
-export async function editProject(
-  store: ProjectStore,
-  project?: Project,
-): Promise<void> {
+export async function editProject(store: ProjectStore, project?: Project): Promise<void> {
   if (!project) {
     const projects = store.getAllProjects();
     if (projects.length === 0) {
@@ -15,7 +13,7 @@ export async function editProject(
 
     const items = projects.map((p) => ({
       label: p.name,
-      description: p.rootPath,
+      description: displayPath(p),
       project: p,
     }));
 

@@ -17,6 +17,7 @@ export interface StateInitMessage {
   activeProjectPaths: string[];
   sshHosts: SSHHost[];
   remotePaths: Record<string, string>;
+  removedHosts: string[];
 }
 
 export interface StateProjectsMessage {
@@ -63,6 +64,7 @@ export interface StatePathCompletionsMessage {
 export interface StateRemotePathsMessage {
   type: 'state:remotePaths';
   remotePaths: Record<string, string>;
+  removedHosts: string[];
 }
 
 export type HostToWebviewMessage =
@@ -74,6 +76,8 @@ export type HostToWebviewMessage =
   | StateSshHostsMessage
   | StateBrowsedPathMessage
   | ShowAddPanelMessage
+  | { type: 'action:setCompact'; compact: boolean }
+  | { type: 'action:collapseGroups'; collapsed: boolean }
   | StatePathCompletionsMessage
   | StateRemotePathsMessage;
 
@@ -149,20 +153,6 @@ export interface ActionUpdateTagColorMessage {
   color: string;
 }
 
-export interface ActionAddProjectMessage {
-  type: 'action:addProject';
-}
-
-export interface ActionOpenSettingsMessage {
-  type: 'action:openSettings';
-}
-
-export interface ActionUpdateConfigMessage {
-  type: 'action:updateConfig';
-  key: string;
-  value: unknown;
-}
-
 export interface ActionSetProjectIconMessage {
   type: 'action:setProjectIcon';
   projectId: string;
@@ -206,8 +196,8 @@ export interface ActionUpdateProjectConfigMessage {
     rootPath?: string;
     remoteHost?: string | null;
     openCommand?: string;
-    terminalProfile?: string;
-    envVars?: Record<string, string>;
+    terminalProfile?: string | null;
+    envVars?: Record<string, string> | null;
   };
 }
 
@@ -242,15 +232,20 @@ export type WebviewToHostMessage =
   | ActionRenameTagMessage
   | ActionDeleteTagMessage
   | ActionUpdateTagColorMessage
-  | ActionAddProjectMessage
-  | ActionOpenSettingsMessage
-  | ActionUpdateConfigMessage
+  | {
+      type: 'state:toolbar';
+      screen: 'editor' | 'groups' | 'tags' | 'remote';
+      rows: 'compact' | 'details' | null;
+      groups: 'collapsed' | 'expanded' | null;
+    }
   | ActionSetProjectIconMessage
   | ActionAddLocalProjectMessage
   | ActionAddSshProjectMessage
   | ActionBrowseLocalFolderMessage
   | ActionRenameGroupMessage
   | ActionUpdateProjectConfigMessage
+  | { type: 'action:setHostsRemoved'; aliases: string[]; removed: boolean }
+  | { type: 'action:editSshConfig' }
   | ActionConnectRemoteHostMessage
   | ActionSetRemotePathMessage
   | ActionCompletePathMessage;
@@ -259,4 +254,7 @@ export type WebviewToHostMessage =
 
 export interface WebViewConfig {
   sortBy: SortBy;
+  dense: boolean;
+  uppercaseHeaders: boolean;
+  modern: boolean;
 }

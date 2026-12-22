@@ -1,47 +1,26 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import type { SSHHost, Project } from '../../types.js';
+import { normalizeGroup } from '../../shared/location.js';
 import { postMessage } from '../vscodeApi.js';
 import { GroupInput } from './GroupInput.js';
 import { PathInput } from './PathInput.js';
-
-interface ResolvedHost {
-  /** The actual hostname/IP to connect to */
-  target: string;
-  /** user@host or just host */
-  display: string;
-  /** SSH config aliases that map to this target */
-  aliases: string[];
-}
-
-function deduplicateHosts(hosts: SSHHost[]): ResolvedHost[] {
-  const map = new Map<string, ResolvedHost>();
-  for (const h of hosts) {
-    const hostname = h.hostname ?? h.host;
-    const display = h.user ? `${h.user}@${hostname}` : hostname;
-    const key = `${h.user ?? ''}@${hostname}:${h.port ?? 22}`;
-    const existing = map.get(key);
-    if (existing) {
-      existing.aliases.push(h.host);
-    } else {
-      map.set(key, { target: hostname, display, aliases: [h.host] });
-    }
-  }
-  return Array.from(map.values());
-}
+import { locationError, ProjectPanel, ProjectPreview } from './ProjectPanel.js';
+import { hostLabel } from '../utils/hosts.js';
 
 interface AddProjectPanelProps {
   sshHosts: SSHHost[];
+  initialHost?: string;
+  initialPath?: string;
   browsedPath: string | null;
   projects: Project[];
   onClose: () => void;
+  onAdded: () => void;
 }
 
 type Tab = 'local' | 'ssh';
 
-/** Derive a pretty display name from a file path (browser-safe, no Node.js path). */
-function prettifyPath(p: string): string {
-  const trimmed = p.replace(/\/+$/, '');
-  const basename = trimmed.split('/').pop() || trimmed;
+function prettifyPath(path: string): string {
+  const basename = path.trim().split(/[\\/]/).filter(Boolean).pop() || '';
   return basename
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[-_.]+/g, ' ')
@@ -49,210 +28,176 @@ function prettifyPath(p: string): string {
     .trim();
 }
 
-export function AddProjectPanel({ sshHosts, browsedPath, projects, onClose }: AddProjectPanelProps) {
-  const [tab, setTab] = useState<Tab>('local');
+export function AddProjectPanel({
+  sshHosts,
+  initialHost,
+  initialPath,
+  browsedPath,
+  projects,
+  onClose,
+  onAdded,
+}: AddProjectPanelProps) {
+  const [tab, setTab] = useState<Tab>(initialHost === undefined ? 'local' : 'ssh');
   const [localPath, setLocalPath] = useState('');
-  const [name, setName] = useState('');
-  const [nameManuallyEdited, setNameManuallyEdited] = useState(false);
-  const [selectedTarget, setSelectedTarget] = useState('');
-  const [remotePath, setRemotePath] = useState('');
-  const resolvedHosts = useMemo(() => deduplicateHosts(sshHosts), [sshHosts]);
+  const [names, setNames] = useState<Partial<Record<Tab, string>>>({});
+  const [host, setHost] = useState(initialHost ?? '');
+  const [remotePath, setRemotePath] = useState(initialPath ?? '');
   const [group, setGroup] = useState('');
+  const ssh = tab === 'ssh';
+  const target = ssh ? host.trim() : undefined;
+  const path = (ssh ? remotePath : localPath).trim();
+  const name = names[tab] ?? prettifyPath(path);
+  const error = locationError(projects, path, target);
+  const canAdd = !!path && (!ssh || !!target) && !error;
+  const existingGroups = Array.from(new Set(projects.flatMap((p) => (p.group ? [p.group] : [])))).sort();
 
-  const existingGroups = useMemo(() => {
-    const groups = new Set<string>();
-    for (const p of projects) {
-      if (p.group) groups.add(p.group);
-    }
-    return Array.from(groups).sort();
-  }, [projects]);
-
-  // When a browsed path comes back from the native picker, populate the input
   useEffect(() => {
-    if (browsedPath) {
-      setLocalPath(browsedPath);
-    }
+    if (browsedPath) setLocalPath(browsedPath);
   }, [browsedPath]);
 
-  // Auto-derive project name from path unless user has manually edited it
-  const activePath = tab === 'local' ? localPath : remotePath;
-  useEffect(() => {
-    if (!nameManuallyEdited && activePath.trim()) {
-      setName(prettifyPath(activePath));
-    } else if (!nameManuallyEdited && !activePath.trim()) {
-      setName('');
-    }
-  }, [activePath, nameManuallyEdited]);
-
-  const handleAddLocal = () => {
-    const trimmed = localPath.trim();
-    if (!trimmed) return;
-    postMessage({
-      type: 'action:addLocalProject',
-      path: trimmed,
-      name: name.trim() || undefined,
-      group: group.trim() || undefined,
-    });
-    onClose();
-  };
-
-  const handleAddSsh = () => {
-    const host = selectedTarget.trim();
-    const path = remotePath.trim();
-    if (!host || !path) return;
-    postMessage({
-      type: 'action:addSshProject',
-      host,
-      remotePath: path,
-      name: name.trim() || undefined,
-      group: group.trim() || undefined,
-    });
-    onClose();
-  };
-
-  const handleBrowse = () => {
-    postMessage({ type: 'action:browseLocalFolder' });
-  };
-
-  const handleSubmit = () => {
-    if (tab === 'local') handleAddLocal();
-    else handleAddSsh();
-  };
-
-  const sharedFields = (
-    <>
-      <label className="add-panel__label">Name</label>
-      <input
-        className="add-panel__input"
-        type="text"
-        aria-label="Project name"
-        placeholder="Project display name"
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          setNameManuallyEdited(true);
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-      />
-      <label className="add-panel__label">Group</label>
-      <GroupInput
-        className="add-panel__input"
-        placeholder="e.g. work/frontend"
-        value={group}
-        onChange={setGroup}
-        existingGroups={existingGroups}
-        onSubmit={handleSubmit}
-      />
-    </>
-  );
+  function submit() {
+    if (!canAdd) return;
+    const fields = { name: name.trim() || undefined, group: normalizeGroup(group) || undefined };
+    if (target) postMessage({ type: 'action:addSshProject', host: target, remotePath: path, ...fields });
+    else postMessage({ type: 'action:addLocalProject', path, ...fields });
+    onAdded();
+  }
 
   return (
-    <div className="add-panel">
-      <div className="add-panel__header">
-        <span className="add-panel__title">Add Project</span>
-        <button className="add-panel__close" onClick={onClose} title="Close">
-          <span className="codicon codicon-close" />
-        </button>
-      </div>
-
-      <div className="add-panel__tabs">
-        <button
-          className={`add-panel__tab ${tab === 'local' ? 'add-panel__tab--active' : ''}`}
-          aria-pressed={tab === 'local'}
-          onClick={() => {
-            setTab('local');
-            setNameManuallyEdited(false);
-          }}
-        >
+    <ProjectPanel
+      title="Add Project"
+      submit={ssh ? 'Add SSH Project' : 'Add Project'}
+      disabled={!canAdd}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <div className="add-panel__tabs" role="group" aria-label="Project type">
+        <button aria-pressed={!ssh} onClick={() => setTab('local')}>
           <span className="codicon codicon-folder" /> Local
         </button>
-        <button
-          className={`add-panel__tab ${tab === 'ssh' ? 'add-panel__tab--active' : ''}`}
-          aria-pressed={tab === 'ssh'}
-          onClick={() => {
-            setTab('ssh');
-            setNameManuallyEdited(false);
-          }}
-        >
+        <button aria-pressed={ssh} onClick={() => setTab('ssh')}>
           <span className="codicon codicon-remote" /> SSH
         </button>
       </div>
-
-      {tab === 'local' && (
-        <div className="add-panel__form">
-          <label className="add-panel__label">Folder Path</label>
-          <div className="add-panel__input-row">
-            <PathInput
-              className="add-panel__input"
-              placeholder="/path/to/project"
-              value={localPath}
-              onChange={setLocalPath}
-              onSubmit={handleAddLocal}
-            />
-            <button className="add-panel__browse" onClick={handleBrowse} title="Browse">
-              <span className="codicon codicon-folder-opened" />
-            </button>
-          </div>
-          {sharedFields}
-          <button className="add-panel__submit" onClick={handleAddLocal} disabled={!localPath.trim()}>
-            Add Project
-          </button>
-        </div>
-      )}
-
-      {tab === 'ssh' && (
-        <div className="add-panel__form">
-          {resolvedHosts.length > 0 && (
-            <div className="add-panel__recommendation">
-              <span className="codicon codicon-lightbulb" />
-              <span>
-                To work directly on the host, connect from the <strong>Remote</strong> tab.
+      <div className="project-config__section">
+        <h3 className="project-config__section-title">Location</h3>
+        {ssh ? (
+          <>
+            <div className="project-config__field">
+              <label htmlFor="sshHost">SSH host</label>
+              <input
+                autoFocus
+                id="sshHost"
+                className="panel-input"
+                placeholder="Alias or hostname"
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && submit()}
+              />
+              {sshHosts.length > 0 && (
+                <div className="add-panel__host-list" aria-label="SSH config hosts">
+                  {sshHosts
+                    .filter(
+                      (h) =>
+                        !host.trim() ||
+                        [h.host, hostLabel(h)]
+                          .join(' ')
+                          .toLowerCase()
+                          .includes(host.trim().toLowerCase()),
+                    )
+                    .map((h) => (
+                      <button
+                        key={h.host}
+                        className="add-panel__host"
+                        aria-pressed={target === h.host}
+                        onClick={() => {
+                          setHost(h.host);
+                          document.getElementById('remotePath')?.focus();
+                        }}
+                      >
+                        <span className={`codicon codicon-${target === h.host ? 'check' : 'remote'}`} />
+                        <span>{h.host}</span>
+                        {hostLabel(h) !== h.host && <small>{hostLabel(h)}</small>}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <span className="project-config__hint">
+                Use an SSH alias to keep its user, port and key settings.
               </span>
             </div>
-          )}
-          <label className="add-panel__label">SSH Host</label>
-          {resolvedHosts.length > 0 ? (
-            <div className="add-panel__host-list">
-              {resolvedHosts.map((h) => (
-                <button
-                  key={h.target}
-                  className={`add-panel__host ${selectedTarget === h.target ? 'add-panel__host--selected' : ''}`}
-                  onClick={() => setSelectedTarget(h.target)}
-                >
-                  <span className="codicon codicon-vm" />
-                  <span className="add-panel__host-name">{h.display}</span>
-                  <span className="add-panel__host-details">{h.aliases.join(', ')}</span>
-                </button>
-              ))}
+            <div className="project-config__field">
+              <label htmlFor="remotePath">Remote path</label>
+              <input
+                id="remotePath"
+                className="panel-input"
+                placeholder="/home/user/project"
+                value={remotePath}
+                onChange={(e) => setRemotePath(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && submit()}
+              />
             </div>
-          ) : (
-            <div className="add-panel__empty-hosts">
-              <span className="codicon codicon-info" /> No hosts found in ~/.ssh/config
+          </>
+        ) : (
+          <div className="project-config__field">
+            <label htmlFor="folderPath">Folder path</label>
+            <div className="add-panel__input-row">
+              <PathInput
+                className="panel-input"
+                placeholder="/path/to/project"
+                value={localPath}
+                onChange={setLocalPath}
+                onSubmit={submit}
+              />
+              <button
+                className="panel-btn"
+                title="Browse"
+                onClick={() => postMessage({ type: 'action:browseLocalFolder' })}
+              >
+                <span className="codicon codicon-folder-opened" />
+              </button>
             </div>
-          )}
-
-          <label className="add-panel__label">Remote Path</label>
+          </div>
+        )}
+        {error && (
+          <div className="field-error" role="alert">
+            {error}
+          </div>
+        )}
+      </div>
+      <div className="project-config__section">
+        <h3 className="project-config__section-title">Organization</h3>
+        <div className="project-config__field">
+          <label htmlFor="name">Name</label>
           <input
-            className="add-panel__input"
-            type="text"
-            aria-label="Remote path"
-            placeholder="/home/user/project"
-            value={remotePath}
-            onChange={(e) => setRemotePath(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleAddSsh()}
+            id="name"
+            className="panel-input"
+            placeholder="Project display name"
+            value={name}
+            aria-label="Project name"
+            onChange={(e) => setNames({ ...names, [tab]: e.target.value })}
+            onKeyDown={(e) => e.key === 'Enter' && submit()}
           />
-
-          {sharedFields}
-
-          <button
-            className="add-panel__submit"
-            onClick={handleAddSsh}
-            disabled={!selectedTarget.trim() || !remotePath.trim()}
-          >
-            Add SSH Project
-          </button>
         </div>
+        <div className="project-config__field">
+          <label htmlFor="group">Group</label>
+          <GroupInput
+            className="panel-input"
+            placeholder="Work/Frontend"
+            value={group}
+            onChange={setGroup}
+            existingGroups={existingGroups}
+            onSubmit={submit}
+          />
+          <span className="project-config__hint">Use / to create nested groups</span>
+        </div>
+      </div>
+      {path && (
+        <ProjectPreview
+          name={name || prettifyPath(path) || target || path}
+          group={normalizeGroup(group)}
+        />
       )}
-    </div>
+    </ProjectPanel>
   );
 }

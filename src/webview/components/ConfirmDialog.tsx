@@ -12,9 +12,17 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   return (
-    <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="confirm-dialog"
+      role="group"
+      aria-label={message}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel();
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
       <span className="confirm-dialog__text">{message}</span>
-      <button className="confirm-dialog__btn confirm-dialog__btn--cancel" onClick={onCancel}>
+      <button autoFocus className="confirm-dialog__btn confirm-dialog__btn--cancel" onClick={onCancel}>
         Cancel
       </button>
       <button className="confirm-dialog__btn confirm-dialog__btn--confirm" onClick={onConfirm}>

@@ -41,7 +41,8 @@ async function main() {
     platform: "browser",
     outfile: "dist/webview.js",
     jsx: "automatic",
-    loader: { ".ttf": "file" },
+    assetNames: "[name]",
+    loader: { ".ttf": "file", ".svg": "dataurl" },
     logLevel: "info",
     plugins: [
       {

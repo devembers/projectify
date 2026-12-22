@@ -478,10 +478,19 @@ export function EmojiPicker({ currentEmoji, onSelect, onClose }: EmojiPickerProp
     : null;
 
   return (
-    <div className="icon-picker" ref={ref} onClick={(e) => e.stopPropagation()}>
+    <div className="icon-picker" ref={ref} onKeyDown={(event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+      if (event.key === 'Enter' && event.target === inputRef.current && filtered?.length) {
+        event.preventDefault();
+        onSelect(filtered[0].emoji);
+      }
+    }} onClick={(e) => e.stopPropagation()}>
       <input
         ref={inputRef}
-        className="icon-picker__search"
+        aria-label="Search emojis" className="icon-picker__search"
         type="text"
         placeholder="Search emojis..."
         value={search}

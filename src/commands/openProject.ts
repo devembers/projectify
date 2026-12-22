@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { Project, OpenBehavior } from '../types.js';
 import { ProjectStore } from '../core/ProjectStore.js';
+import { folderUri } from '../utils/workspace.js';
 import { CONFIG } from '../constants.js';
 
 export async function openProject(project: Project, store: ProjectStore): Promise<void> {
@@ -25,16 +26,13 @@ export async function openProject(project: Project, store: ProjectStore): Promis
     openInNewWindow = true;
   }
 
-  const uri = vscode.Uri.file(project.rootPath);
-  await store.markOpened(project.rootPath);
+  const uri = folderUri(project);
+  await store.markOpened(project.rootPath, project.remoteHost);
   await vscode.commands.executeCommand('vscode.openFolder', uri, openInNewWindow);
 }
 
-export async function openProjectInNewWindow(
-  project: Project,
-  store: ProjectStore,
-): Promise<void> {
-  const uri = vscode.Uri.file(project.rootPath);
-  await store.markOpened(project.rootPath);
+export async function openProjectInNewWindow(project: Project, store: ProjectStore): Promise<void> {
+  const uri = folderUri(project);
+  await store.markOpened(project.rootPath, project.remoteHost);
   await vscode.commands.executeCommand('vscode.openFolder', uri, true);
 }

@@ -3,12 +3,14 @@ import * as crypto from 'crypto';
 import { Project, Tag, StorageData } from '../types.js';
 import { JsonStorage } from '../storage/JsonStorage.js';
 import { log } from '../utils/logger.js';
+import { locationKey } from '../shared/location.js';
 import { getFolderName } from '../utils/fs.js';
 
 export class ProjectStore {
   private storage: JsonStorage;
   private projects: Map<string, Project> = new Map();
   private tags: Tag[] = [];
+  private removedHosts = new Set<string>();
   private remotePaths: Record<string, string> = {};
 
   private readonly _onDidChange = new vscode.EventEmitter<void>();
@@ -35,7 +37,9 @@ export class ProjectStore {
       this.projects.set(p.id, p);
     }
     this.tags = data.tags;
-    this.remotePaths = data.remote ?? {};
+    this.remotePaths = Object.assign(Object.create(null), data.remote);
+    this.removedHosts = new Set(data.removedHosts);
+    this._onDidChangeRemote.fire();
     log(`Store loaded: ${this.projects.size} projects, ${this.tags.length} tags`);
     this._onDidChange.fire();
     this._onDidChangeTags.fire();
@@ -47,8 +51,15 @@ export class ProjectStore {
       projects: this.getAllProjects(),
       tags: this.tags,
       remote: this.remotePaths,
+      removedHosts: this.getRemovedHosts(),
     };
-    await this.storage.save(data);
+    try {
+      await this.storage.save(data);
+    } catch (error) {
+      // Never show a failed edit as saved.
+      await this.load();
+      throw error;
+    }
   }
 
   getAllProjects(): Project[] {
@@ -59,18 +70,21 @@ export class ProjectStore {
     return this.projects.get(id);
   }
 
-  getProjectByPath(rootPath: string): Project | undefined {
-    const normalized = rootPath.replace(/\\/g, '/');
-    for (const p of this.projects.values()) {
-      if (p.rootPath.replace(/\\/g, '/') === normalized) {
-        return p;
-      }
+  getProjectByPath(rootPath: string, remoteHost?: string): Project | undefined {
+    const key = locationKey({ rootPath, remoteHost });
+    for (const project of this.projects.values()) {
+      if (locationKey(project) === key) return project;
     }
     return undefined;
   }
 
-  async addProject(rootPath: string, name?: string): Promise<Project> {
-    const existing = this.getProjectByPath(rootPath);
+  async addProject(
+    rootPath: string,
+    name?: string,
+    remoteHost?: string,
+    group?: string,
+  ): Promise<Project> {
+    const existing = this.getProjectByPath(rootPath, remoteHost);
     if (existing) {
       this._onDidChange.fire();
       return existing;
@@ -78,7 +92,9 @@ export class ProjectStore {
 
     const project: Project = {
       id: crypto.randomUUID(),
-      name: name || getFolderName(rootPath),
+      name: name || getFolderName(rootPath) || remoteHost || rootPath,
+      remoteHost,
+      group,
       rootPath,
       tags: [],
       isFavorite: false,
@@ -109,14 +125,21 @@ export class ProjectStore {
       return undefined;
     }
 
+    const next = { ...project, ...updates };
+    if (
+      locationKey(project) !== locationKey(next) &&
+      this.getProjectByPath(next.rootPath, next.remoteHost)
+    ) {
+      throw new Error('A project already exists at this location.');
+    }
     Object.assign(project, updates);
     await this.persist();
     this._onDidChange.fire();
     return project;
   }
 
-  async markOpened(rootPath: string): Promise<void> {
-    const project = this.getProjectByPath(rootPath);
+  async markOpened(rootPath: string, remoteHost?: string): Promise<void> {
+    const project = this.getProjectByPath(rootPath, remoteHost);
     if (project) {
       project.lastOpenedAt = Date.now();
       await this.persist();
@@ -133,6 +156,23 @@ export class ProjectStore {
     await this.persist();
     this._onDidChange.fire();
     return project.isFavorite;
+  }
+
+  async renameGroup(oldPath: string, newName: string): Promise<void> {
+    const prefix = oldPath.slice(0, oldPath.lastIndexOf('/') + 1);
+    if (!newName.trim() || newName.includes('/'))
+      throw new Error('Enter one group name without a slash.');
+    let changed = false;
+    for (const project of this.projects.values()) {
+      if (project.group === oldPath || project.group?.startsWith(oldPath + '/')) {
+        project.group = prefix + newName.trim() + project.group.slice(oldPath.length);
+        changed = true;
+      }
+    }
+    if (changed) {
+      await this.persist();
+      this._onDidChange.fire();
+    }
   }
 
   async setProjectTags(id: string, tags: string[]): Promise<void> {
@@ -183,7 +223,7 @@ export class ProjectStore {
 
   async renameTag(oldName: string, newName: string): Promise<void> {
     const tag = this.tags.find((t) => t.name === oldName);
-    if (tag) {
+    if (tag && newName.trim() && !this.tags.some((t) => t.name === newName)) {
       tag.name = newName;
       for (const project of this.projects.values()) {
         project.tags = project.tags.map((t) => (t === oldName ? newName : t));
@@ -201,6 +241,19 @@ export class ProjectStore {
       await this.persist();
       this._onDidChange.fire();
     }
+  }
+
+  getRemovedHosts(): string[] {
+    return Array.from(this.removedHosts);
+  }
+
+  async setHostsRemoved(aliases: string[], removed: boolean): Promise<void> {
+    for (const alias of aliases) {
+      if (removed) this.removedHosts.add(alias);
+      else this.removedHosts.delete(alias);
+    }
+    await this.persist();
+    this._onDidChangeRemote.fire();
   }
 
   // Remote path management

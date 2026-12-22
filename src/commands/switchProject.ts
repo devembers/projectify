@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { displayPath } from '../shared/location.js';
 import { Project } from '../types.js';
 import { ProjectStore } from '../core/ProjectStore.js';
 import { shortenPath } from '../utils/fs.js';
@@ -8,10 +9,7 @@ interface ProjectQuickPickItem extends vscode.QuickPickItem {
   project: Project;
 }
 
-export async function switchProject(
-  store: ProjectStore,
-  forceNewWindow = false,
-): Promise<void> {
+export async function switchProject(store: ProjectStore, forceNewWindow = false): Promise<void> {
   const quickPick = vscode.window.createQuickPick<ProjectQuickPickItem>();
   quickPick.placeholder = 'Switch to Project...';
   quickPick.matchOnDescription = true;
@@ -27,7 +25,7 @@ export async function switchProject(
 
     items.push({
       label: `${favPrefix}${project.name}`,
-      description: shortenPath(project.rootPath),
+      description: project.remoteHost ? displayPath(project) : shortenPath(project.rootPath),
       detail: recency || undefined,
       project,
       buttons: [

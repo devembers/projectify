@@ -4,15 +4,17 @@ import { postMessage } from '../vscodeApi.js';
 import { IconButton } from './IconButton.js';
 import { EditDialog } from './EditDialog.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { useTheme, getTagPalette } from '../utils/themeUtils.js';
+import { useTheme, getDefaultColors, getTagPalette } from '../utils/themeUtils.js';
 
 interface TagManagerProps {
   tags: Tag[];
+  onRename: (oldName: string, newName: string) => void;
   projects: Project[];
 }
 
-export function TagManager({ tags, projects }: TagManagerProps) {
+export function TagManager({ tags, projects, onRename }: TagManagerProps) {
   const themeKind = useTheme();
+  const defaults = getDefaultColors(themeKind);
   const tagColors = getTagPalette(themeKind);
   const [newTagName, setNewTagName] = useState('');
   const [editingTag, setEditingTag] = useState<string | null>(null);
@@ -27,10 +29,11 @@ export function TagManager({ tags, projects }: TagManagerProps) {
     }
   }
 
+  const duplicate = tags.some((tag) => tag.name === newTagName.trim());
   const handleCreateTag = () => {
     const name = newTagName.trim();
-    if (!name) return;
-    if (tags.some((t) => t.name === name)) return;
+    if (!name || duplicate) return;
+    setColorPickerTag(null);
     postMessage({ type: 'action:createTag', name });
     setNewTagName('');
     inputRef.current?.focus();
@@ -39,6 +42,7 @@ export function TagManager({ tags, projects }: TagManagerProps) {
   const handleRename = (oldName: string, newName: string) => {
     if (newName !== oldName && !tags.some((t) => t.name === newName)) {
       postMessage({ type: 'action:renameTag', oldName, newName });
+      onRename(oldName, newName);
     }
     setEditingTag(null);
   };
@@ -59,7 +63,9 @@ export function TagManager({ tags, projects }: TagManagerProps) {
         <input
           ref={inputRef}
           className="tag-manager__create-input"
-          placeholder="New tag name..."
+          aria-label="New tag name"
+          aria-invalid={duplicate}
+          placeholder="New tag name"
           value={newTagName}
           onChange={(e) => setNewTagName(e.target.value)}
           onKeyDown={(e) => {
@@ -69,40 +75,36 @@ export function TagManager({ tags, projects }: TagManagerProps) {
         <IconButton icon="add" title="Create tag" onClick={handleCreateTag} />
       </div>
 
+      {duplicate && (
+        <span className="field-error" role="alert">
+          This tag already exists.
+        </span>
+      )}
       {tags.length === 0 ? (
-        <div className="tag-manager__empty">No tags yet. Create one above to organize your projects.</div>
+        <div className="tag-manager__empty">
+          No tags yet. Create one above to organize your projects.
+        </div>
       ) : (
         <div className="tag-manager__list">
-          {tags.map((tag) => (
-            <div key={tag.name}>
+          {tags.map((tag, index) => (
+            <div
+              key={tag.name}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setColorPickerTag(null);
+              }}
+            >
               <div className="tag-manager__item">
-                <div style={{ position: 'relative' }}>
-                  <button
-                    aria-label={`Change color of ${tag.name}`}
-                    className="tag-manager__color"
-                    style={{ backgroundColor: tag.color ?? tagColors[0] }}
-                    onClick={() => setColorPickerTag(colorPickerTag === tag.name ? null : tag.name)}
-                    title="Change color"
-                  />
-                  {colorPickerTag === tag.name && (
-                    <div className="color-picker">
-                      {tagColors.map((color) => (
-                        <button
-                          title={color}
-                          key={color}
-                          className={`color-picker__swatch ${
-                            tag.color === color ? 'color-picker__swatch--selected' : ''
-                          }`}
-                          style={{ backgroundColor: color }}
-                          onClick={() => handleColorChange(tag.name, color)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <button
+                  aria-label={`Change color of ${tag.name}`}
+                  className="tag-manager__color"
+                  style={{ backgroundColor: tag.color ?? defaults[index % defaults.length] }}
+                  onClick={() => setColorPickerTag(colorPickerTag === tag.name ? null : tag.name)}
+                  title="Change color"
+                  aria-expanded={colorPickerTag === tag.name}
+                />
 
                 {editingTag === tag.name ? (
-                  <div style={{ flex: 1 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <EditDialog
                       initialValue={tag.name}
                       onConfirm={(newName) => handleRename(tag.name, newName)}
@@ -118,10 +120,32 @@ export function TagManager({ tags, projects }: TagManagerProps) {
 
                 <div className="tag-manager__actions">
                   <IconButton icon="edit" title="Rename" onClick={() => setEditingTag(tag.name)} />
-                  <IconButton icon="trash" title="Delete" danger onClick={() => setConfirmDelete(tag.name)} />
+                  <IconButton
+                    icon="trash"
+                    title="Delete"
+                    danger
+                    onClick={() => setConfirmDelete(tag.name)}
+                  />
                 </div>
               </div>
 
+              {colorPickerTag === tag.name && (
+                <div className="color-picker" role="group" aria-label={`Choose color for ${tag.name}`}>
+                  {tagColors.map((color) => (
+                    <button
+                      title={color}
+                      key={color}
+                      className={`color-picker__swatch ${
+                        (tag.color ?? defaults[index % defaults.length]) === color
+                          ? 'color-picker__swatch--selected'
+                          : ''
+                      }`}
+                      style={{ backgroundColor: color }}
+                      onClick={() => handleColorChange(tag.name, color)}
+                    />
+                  ))}
+                </div>
+              )}
               {confirmDelete === tag.name && (
                 <ConfirmDialog
                   message={`Delete tag "${tag.name}"? It will be removed from all projects.`}

@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as vscode from 'vscode';
 import type { SSHHost } from '../types.js';
-import { log, logError } from '../utils/logger.js';
+import { log } from '../utils/logger.js';
 
 export class SSHConfigParser implements vscode.Disposable {
   private watcher?: vscode.FileSystemWatcher;
@@ -13,7 +13,7 @@ export class SSHConfigParser implements vscode.Disposable {
   private readonly _onDidChange = new vscode.EventEmitter<void>();
   readonly onDidChange = this._onDidChange.event;
 
-  private get configPath(): string {
+  get configPath(): string {
     return path.join(os.homedir(), '.ssh', 'config');
   }
 
@@ -30,15 +30,14 @@ export class SSHConfigParser implements vscode.Disposable {
     this.watcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(vscode.Uri.file(sshDir), 'config'),
     );
+    const invalidate = () => {
+      this.cachedHosts = null;
+      this._onDidChange.fire();
+    };
     this.disposables.push(
-      this.watcher.onDidChange(() => {
-        this.cachedHosts = null;
-        this._onDidChange.fire();
-      }),
-      this.watcher.onDidCreate(() => {
-        this.cachedHosts = null;
-        this._onDidChange.fire();
-      }),
+      this.watcher.onDidChange(invalidate),
+      this.watcher.onDidCreate(invalidate),
+      this.watcher.onDidDelete(invalidate),
       this.watcher,
     );
   }
@@ -73,22 +72,26 @@ export function parseSSHConfig(content: string): SSHHost[] {
   let currentHosts: SSHHost[] = [];
 
   for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim();
+    const line = rawLine.replace(/\s+#.*$/, '').trim();
 
     if (!line) continue;
 
     if (line.startsWith('#')) continue;
 
     // Split on first whitespace or =
-    const match = line.match(/^(\S+)\s*[=\s]\s*(.+)$/);
+    const match = line.match(/^([^\s=]+)(?:\s*=\s*|\s+)(.+)$/);
     if (!match) {
       continue;
     }
 
-    const [, keyword, value] = match;
+    const [, keyword, rawValue] = match;
+    const value = rawValue.replace(/^"([^"]*)"$/, '$1');
     const key = keyword.toLowerCase();
 
-    if (key === 'host') {
+    if (key === 'match') {
+      hosts.push(...currentHosts);
+      currentHosts = [];
+    } else if (key === 'host') {
       // Finalize previous hosts
       hosts.push(...currentHosts);
 
@@ -97,7 +100,7 @@ export function parseSSHConfig(content: string): SSHHost[] {
       currentHosts = [];
       for (const pattern of patterns) {
         // Skip wildcard patterns
-        if (pattern.includes('*') || pattern.includes('?')) {
+        if (pattern.startsWith('!') || pattern.includes('*') || pattern.includes('?')) {
           continue;
         }
         currentHosts.push({ host: pattern });

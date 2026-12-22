@@ -28,7 +28,7 @@ function createMockStorage(initialData?: Partial<StorageData>) {
 
   return {
     load: vi.fn(async () => data),
-    save: vi.fn(async () => {}),
+    save: vi.fn(async (_data: StorageData) => {}),
     getFilePath: vi.fn(() => '/fake/path/projects.json'),
     getData: vi.fn(() => data),
   };
@@ -491,5 +491,68 @@ describe('ProjectStore', () => {
     it('can be called without errors', () => {
       expect(() => store.dispose()).not.toThrow();
     });
+  });
+});
+
+describe('project identities and connection preferences', () => {
+  it('adds a remote project without converting an existing local or remote project at that path', async () => {
+    const local = makeProject({ id: 'local', rootPath: '/app' });
+    const other = makeProject({ id: 'other', rootPath: '/app', remoteHost: 'staging' });
+    const storage = createMockStorage({ projects: [local, other] });
+    const store = new ProjectStore(storage as any);
+    await store.load();
+    const project = await store.addProject('/app/', 'Production', 'live', 'Work/Services');
+    expect(store.getAllProjects()).toHaveLength(3);
+    expect(store.getProjectByPath('/app')).toEqual(local);
+    expect(store.getProjectByPath('/app', 'live')).toEqual(project);
+    expect(project.group).toBe('Work/Services');
+    expect(storage.save).toHaveBeenCalledTimes(1);
+    await store.markOpened('/app', 'live');
+    expect(project.lastOpenedAt).toEqual(expect.any(Number));
+    expect(local.lastOpenedAt).toBeNull();
+    expect(other.lastOpenedAt).toBeNull();
+    await expect(store.updateProject(project.id, { remoteHost: undefined })).rejects.toThrow(
+      'already exists',
+    );
+    expect(project.remoteHost).toBe('live');
+  });
+
+  it('removes all aliases together, preserves projects and paths, and restores after reload', async () => {
+    const project = makeProject({ remoteHost: 'staging' });
+    const storage = createMockStorage({ projects: [project], remote: { staging: '/srv/app' } });
+    const store = new ProjectStore(storage as any);
+    const changed = vi.fn();
+    store.onDidChangeRemote(changed);
+    await store.load();
+    await store.setHostsRemoved(['staging', 'stage', 'staging'], true);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(store.getRemovedHosts()).toEqual(['staging', 'stage']);
+    storage.load.mockResolvedValue(storage.save.mock.calls.at(-1)![0]);
+    const restored = new ProjectStore(storage as any);
+    await restored.load();
+    expect(restored.getRemovedHosts()).toEqual(['staging', 'stage']);
+    await restored.setHostsRemoved(['staging', 'stage'], false);
+    expect(restored.getRemovedHosts()).toEqual([]);
+    expect(restored.getRemotePath('staging')).toBe('/srv/app');
+    expect(restored.getAllProjects()).toEqual([project]);
+    await restored.setRemotePath('staging', '');
+    expect(restored.getRemotePath('staging')).toBeUndefined();
+  });
+
+  it('changes a nested group and its descendants in a single storage write', async () => {
+    const storage = createMockStorage({
+      projects: ['Work/Web', 'Work/Web/App', 'Work/Website'].map((group, i) =>
+        makeProject({ id: String(i), group }),
+      ),
+    });
+    const store = new ProjectStore(storage as any);
+    await store.load();
+    await store.renameGroup('Work/Web', 'Frontend');
+    expect(store.getAllProjects().map((p) => p.group)).toEqual([
+      'Work/Frontend',
+      'Work/Frontend/App',
+      'Work/Website',
+    ]);
+    expect(storage.save).toHaveBeenCalledTimes(1);
   });
 });

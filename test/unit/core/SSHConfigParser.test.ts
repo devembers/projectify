@@ -8,7 +8,10 @@ vi.mock('vscode', () => ({
   },
   Uri: { file: (p: string) => ({ fsPath: p }) },
   RelativePattern: class RelativePattern {
-    constructor(public base: unknown, public pattern: string) {}
+    constructor(
+      public base: unknown,
+      public pattern: string,
+    ) {}
   },
   workspace: {
     createFileSystemWatcher: vi.fn(() => ({
@@ -39,9 +42,7 @@ describe('parseSSHConfig', () => {
   it('parses a single host block', () => {
     const config = `Host myserver\n  HostName 192.168.1.1\n  User admin`;
     const hosts = parseSSHConfig(config);
-    expect(hosts).toEqual([
-      { host: 'myserver', hostname: '192.168.1.1', user: 'admin' },
-    ]);
+    expect(hosts).toEqual([{ host: 'myserver', hostname: '192.168.1.1', user: 'admin' }]);
   });
 
   it('parses multiple host blocks', () => {
@@ -120,15 +121,17 @@ describe('parseSSHConfig', () => {
     const config = `Host myserver\n  HostName 10.0.0.1\n  ProxyJump bastion`;
     const hosts = parseSSHConfig(config);
     expect(hosts).toHaveLength(1);
-    expect(hosts[0]).toEqual({ host: 'myserver', hostname: '10.0.0.1', options: { ProxyJump: 'bastion' } });
+    expect(hosts[0]).toEqual({
+      host: 'myserver',
+      hostname: '10.0.0.1',
+      options: { ProxyJump: 'bastion' },
+    });
   });
 
   it('is case-insensitive for keywords', () => {
     const config = `host myserver\n  hostname 10.0.0.1\n  user admin`;
     const hosts = parseSSHConfig(config);
-    expect(hosts).toEqual([
-      { host: 'myserver', hostname: '10.0.0.1', user: 'admin' },
-    ]);
+    expect(hosts).toEqual([{ host: 'myserver', hostname: '10.0.0.1', user: 'admin' }]);
   });
 
   it('handles the last host block without trailing newline', () => {
@@ -145,4 +148,10 @@ describe('parseSSHConfig', () => {
     expect(hosts[0]).toEqual({ host: 'myserver', hostname: '10.0.0.1', user: 'admin' });
     expect('remotePath' in hosts[0]).toBe(false);
   });
+});
+
+it('ignores exclusions, end-of-line comments and Match-specific settings', () => {
+  const config =
+    'Host=stage !skip # work\n HostName="example.org"\n User ci # deploy\n Match all\n User other';
+  expect(parseSSHConfig(config)).toEqual([{ host: 'stage', hostname: 'example.org', user: 'ci' }]);
 });

@@ -1,3 +1,4 @@
+import { locationKey } from '../../shared/location.js';
 import type { Project, SortBy } from '../../types.js';
 
 export function sortProjects(projects: Project[], sortBy: SortBy): Project[] {
@@ -23,13 +24,12 @@ export function sortProjects(projects: Project[], sortBy: SortBy): Project[] {
 }
 
 export function isCurrent(project: Project, currentPath: string | null): boolean {
-  if (!currentPath) return false;
-  return project.rootPath.replace(/\\/g, '/') === currentPath.replace(/\\/g, '/');
+  return !!currentPath && locationKey(project) === locationKey({ rootPath: currentPath });
 }
 
 export function isActive(project: Project, activePaths: string[]): boolean {
-  const normalized = project.rootPath.replace(/\\/g, '/');
-  return activePaths.some((p) => p.replace(/\\/g, '/') === normalized);
+  const key = locationKey(project);
+  return activePaths.some((rootPath) => locationKey({ rootPath }) === key);
 }
 
 export type Scope = 'all' | 'open' | 'favorites';
@@ -38,7 +38,15 @@ export type Scope = 'all' | 'open' | 'favorites';
 export function matchesProject(project: Project, query: string, aliases: string[] = []): boolean {
   const terms = query.trim().toLowerCase().split(/\s+/);
   if (!terms[0]) return true;
-  const text = [project.name, project.rootPath, project.group, project.remoteHost, ...aliases, ...project.tags]
-    .join(' ').toLowerCase();
+  const text = [
+    project.name,
+    project.rootPath,
+    project.group,
+    project.remoteHost,
+    ...aliases,
+    ...project.tags,
+  ]
+    .join(' ')
+    .toLowerCase();
   return terms.every((term) => text.includes(term));
 }

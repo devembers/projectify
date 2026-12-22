@@ -11,9 +11,12 @@ vi.mock('../../../src/utils/logger.js', () => ({
 const mockReadFile = vi.fn();
 const mockWriteFile = vi.fn();
 const mockMkdir = vi.fn();
+const mockRename = vi.fn();
 
 vi.mock('fs', () => ({
   promises: {
+    rename: (...args: unknown[]) => mockRename(...args),
+    rm: vi.fn(async () => {}),
     readFile: (...args: unknown[]) => mockReadFile(...args),
     writeFile: (...args: unknown[]) => mockWriteFile(...args),
     mkdir: (...args: unknown[]) => mockMkdir(...args),
@@ -94,6 +97,18 @@ describe('JsonStorage', () => {
       expect(data.tags).toEqual([]);
     });
 
+    it('preserves the previous data and prevents overwrites on an invalid reload', async () => {
+      const storage = createStorage();
+      mockReadFile.mockResolvedValueOnce('{"projects":[],"tags":[{"name":"work"}]}');
+      await storage.load();
+      mockReadFile.mockResolvedValueOnce('{');
+      expect((await storage.load()).tags).toEqual([{ name: 'work' }]);
+      await expect(storage.save({ version: 1, projects: [], tags: [] })).rejects.toThrow(
+        'projects.json',
+      );
+      expect(mockWriteFile).not.toHaveBeenCalled();
+    });
+
     it('updates internal data after loading', async () => {
       const storedData = {
         version: 1,
@@ -119,10 +134,11 @@ describe('JsonStorage', () => {
 
       expect(mockMkdir).toHaveBeenCalledWith(STORAGE_DIR, { recursive: true });
       expect(mockWriteFile).toHaveBeenCalledWith(
-        STORAGE_FILE,
+        STORAGE_FILE + '.' + process.pid + '.tmp',
         JSON.stringify(data, null, 2),
-        'utf-8',
+        { encoding: 'utf-8', mode: 0o600 },
       );
+      expect(mockRename).toHaveBeenCalledWith(mockWriteFile.mock.calls[0][0], STORAGE_FILE);
     });
 
     it('updates internal data after saving', async () => {
@@ -140,8 +156,8 @@ describe('JsonStorage', () => {
       mockWriteFile.mockRejectedValue(new Error('disk full'));
 
       const storage = createStorage();
-      // Should not throw
-      await storage.save({ version: 1, projects: [], tags: [] });
+      await expect(storage.save({ version: 1, projects: [], tags: [] })).rejects.toThrow('disk full');
+      expect(mockRename).not.toHaveBeenCalled();
     });
   });
 });

@@ -32,12 +32,11 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
 
   const requestCompletions = useCallback((input: string) => {
     clearTimeout(debounceRef.current);
-    if (!input) {
-      setSuggestions([]);
-      return;
-    }
+    const id = ++requestIdRef.current;
+    setSuggestions([]);
+    setHighlightIndex(-1);
+    if (!input) return;
     debounceRef.current = setTimeout(() => {
-      const id = ++requestIdRef.current;
       postMessage({ type: 'action:completePath', input, requestId: id });
     }, 300);
   }, []);
@@ -86,8 +85,7 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        setSuggestions([]);
-        setHighlightIndex(-1);
+        requestCompletions('');
         return;
       }
     } else if (e.key === 'Enter') {
@@ -107,6 +105,8 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
   return (
     <div className="path-input">
       <input
+        id="folderPath"
+        autoFocus
         aria-label="Folder path"
         ref={inputRef}
         className={className}
@@ -116,12 +116,10 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onFocus={() => setFocused(true)}
-        onBlur={() =>
-          setTimeout(() => {
-            setFocused(false);
-            setSuggestions([]);
-          }, 150)
-        }
+        onBlur={() => {
+          setFocused(false);
+          requestCompletions('');
+        }}
       />
       {showSuggestions && (
         <div className="path-input__suggestions">
@@ -129,7 +127,9 @@ export function PathInput({ value, onChange, className, placeholder, onSubmit }:
             <button
               key={s}
               className={`path-input__suggestion ${i === highlightIndex ? 'path-input__suggestion--highlighted' : ''}`}
-              onMouseDown={() => selectSuggestion(s)}
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => selectSuggestion(s)}
             >
               <span className="codicon codicon-folder" />
               <span className="path-input__suggestion-text" title={s}>

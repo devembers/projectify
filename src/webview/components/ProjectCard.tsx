@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Project, Tag } from '../../types.js';
+import { displayPath } from '../../shared/location.js';
 import { postMessage } from '../vscodeApi.js';
 import { TagBadgeByName } from './TagBadge.js';
 import { IconButton } from './IconButton.js';
@@ -31,8 +32,17 @@ export function ProjectCard({
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [showIconPicker, setShowIconPicker] = useState(false);
 
+  const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(openTimer.current), []);
+
   const handleOpen = (e: React.MouseEvent) => {
-    postMessage({ type: 'action:openProject', projectId: project.id, newWindow: e.altKey });
+    const open = () =>
+      postMessage({ type: 'action:openProject', projectId: project.id, newWindow: e.altKey });
+    // A double-click on the name starts a rename. Keyboard opens stay immediate.
+    if (e.detail && (e.target as HTMLElement).closest('.project-card__name') && !e.altKey) {
+      clearTimeout(openTimer.current);
+      if (e.detail === 1) openTimer.current = setTimeout(open, 250);
+    } else open();
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -116,23 +126,23 @@ export function ProjectCard({
                 }
               }}
               onDoubleClick={handleDoubleClick}
-              title={`${project.rootPath}\nAlt+click to open in a new window · F2 to rename`}
+              title={`${displayPath(project)}\nAlt+click to open in a new window · F2 to rename`}
             >
               {project.name}
             </button>
           )}
           <div className="project-card__actions">
             <IconButton
-              className={project.isFavorite ? 'starred' : 'on-hover'}
-              icon={project.isFavorite ? 'star-full' : 'star-empty'}
-              title={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              onClick={handleToggleFavorite}
-            />
-            <IconButton
               className="on-hover"
               icon="settings-gear"
               title="Configure"
               onClick={() => onConfigure(project.id)}
+            />
+            <IconButton
+              className={project.isFavorite ? 'starred' : 'on-hover'}
+              icon={project.isFavorite ? 'star-full' : 'star-empty'}
+              title={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={handleToggleFavorite}
             />
             <button
               className="icon-button"
@@ -142,6 +152,7 @@ export function ProjectCard({
               onClick={(e) => {
                 e.stopPropagation();
                 setExpanded(!expanded);
+                setConfirmingRemove(false);
               }}
             >
               <span className="codicon codicon-ellipsis" />
@@ -170,7 +181,10 @@ export function ProjectCard({
       </div>
       {expanded && (
         <div className="project-tools">
-          <code>{project.rootPath}</code>
+          <code>{displayPath(project)}</code>
+          {!project.isAvailable && (
+            <div className="field-error">Folder unavailable. Check the path in Configure.</div>
+          )}
           <div className="project-tools__row">
             <IconButton
               icon="link-external"
@@ -179,7 +193,12 @@ export function ProjectCard({
                 postMessage({ type: 'action:openProject', projectId: project.id, newWindow: true })
               }
             />
-            {(project.terminalProfile || !project.remoteHost) && (
+            <IconButton
+              icon="copy"
+              title="Copy Path"
+              onClick={() => postMessage({ type: 'action:copyPath', projectId: project.id })}
+            />
+            {!project.remoteHost && (
               <IconButton
                 icon="terminal"
                 title="Open in Terminal"
