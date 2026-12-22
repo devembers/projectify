@@ -6,6 +6,7 @@ import { normalizeGroup } from '../../shared/location.js';
 import type { ActionUpdateProjectConfigMessage } from '../../shared/protocol.js';
 import { IconPicker } from './IconPicker.js';
 import { EmojiPicker } from './EmojiPicker.js';
+import { IconButton } from './IconButton.js';
 import { EnvVarEditor } from './EnvVarEditor.js';
 import type { EnvVarDraft } from './EnvVarEditor.js';
 import { GroupInput } from './GroupInput.js';
@@ -138,13 +139,11 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
                 <span>{customIcon ?? 'Default'}</span>
               </button>
               {customIcon && (
-                <button
-                  className="project-config__icon-btn"
-                  onClick={() => setCustomIcon(null)}
+                <IconButton
+                  icon="discard"
                   title="Reset to default icon"
-                >
-                  <span className="codicon codicon-discard" />
-                </button>
+                  onClick={() => setCustomIcon(null)}
+                />
               )}
             </div>
             {showIconPicker && (
@@ -174,15 +173,7 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
               >
                 <span>{emoji || 'None'}</span>
               </button>
-              {emoji && (
-                <button
-                  className="project-config__icon-btn"
-                  onClick={() => setEmoji('')}
-                  title="Clear emoji"
-                >
-                  <span className="codicon codicon-discard" />
-                </button>
-              )}
+              {emoji && <IconButton icon="discard" title="Clear emoji" onClick={() => setEmoji('')} />}
             </div>
             {showEmojiPicker && (
               <div style={{ position: 'relative', zIndex: 20 }}>

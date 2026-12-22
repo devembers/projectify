@@ -32,6 +32,26 @@ async function waitFor(getValue, message) {
   throw new Error(message);
 }
 
+// Check the actual glyph boxes in Electron. A text baseline can shift icons
+// inside buttons even when their containers have the same center.
+async function checkAlignment(row, selectors, edge = 'center') {
+  const values = await row.evaluate(
+    async (element, { selectors, edge }) => {
+      await document.fonts.ready;
+      return selectors.map((selector) => {
+        const rect = element.querySelector(selector)?.getBoundingClientRect();
+        if (!rect?.width) throw new Error(`Missing control ${selector}`);
+        return edge === 'left' ? rect.left : rect.top + rect.height / 2;
+      });
+    },
+    { selectors, edge },
+  );
+  assert.ok(
+    Math.max(...values) - Math.min(...values) <= 0.5,
+    `${edge} alignment of ${selectors}: ${values}`,
+  );
+}
+
 async function withSidebar(test) {
   const args = [
     '--disable-gpu',
@@ -110,6 +130,11 @@ try {
 
   await withSidebar(async (frame, click, native) => {
     await click('Groups');
+    await checkAlignment(frame.locator('.project-card').first(), [
+      '.project-card__icon .codicon',
+      '.project-card__label',
+      '.project-card__actions .codicon',
+    ]);
     await native('Compact Rows');
     await frame.locator('.app--compact').waitFor();
     await native('Show Project Details');
@@ -120,6 +145,7 @@ try {
     assert.ok(await frame.locator('.panel-btn--primary').isDisabled());
     await click('Close');
     await click('Tags');
+    await checkAlignment(frame.locator('.tag-manager__create'), ['input', '.codicon-add']);
     await frame.getByLabel('New tag name').fill('backend');
     await click('Create tag');
     await frame.getByText('backend', { exact: true }).first().waitFor();
@@ -127,6 +153,11 @@ try {
     await click('Configure');
     await frame.locator('#group').fill(' Work // API ');
     await frame.locator('#terminalProfile').fill('/bin/sh');
+    await checkAlignment(frame.locator('.env-var-editor__add'), [
+      '.env-var-editor__add-key',
+      '.env-var-editor__add-value',
+      '.codicon-add',
+    ]);
     await frame.getByLabel('Variable name').fill('MODE');
     await frame.getByLabel('Variable value').fill('test');
     await frame.getByText('backend', { exact: true }).click();
@@ -141,6 +172,7 @@ try {
     await native('Expand All');
     await frame.locator('.project-card').first().waitFor();
     await click('Configure');
+    await checkAlignment(frame.locator('.env-var-editor__row'), ['input', '.codicon-close']);
     await click('Remove MODE');
     await frame.locator('#terminalProfile').fill('');
     await frame.getByText('Save', { exact: true }).click();
@@ -150,11 +182,39 @@ try {
     }, 'Clearing the profile or the last variable failed');
 
     await click('Remote');
+    const card = frame.locator('.remote-view__card');
+    const opacity = () =>
+      card
+        .locator('.icon-button')
+        .first()
+        .evaluate((el) => getComputedStyle(el).opacity);
+    const touch = await frame.evaluate(() => matchMedia('(any-pointer: coarse)').matches);
+    assert.equal(await opacity(), touch ? '1' : '0');
+    await card.locator('.remote-view__card-title').hover();
+    assert.equal(await opacity(), '1');
+    await frame.locator('.search-bar__input').hover();
+    await frame.locator('.search-bar__input').press('ArrowDown');
+    assert.equal(await opacity(), '1');
+    await checkAlignment(card, [
+      '.codicon-remote',
+      '.remote-view__card-title span',
+      '.codicon-link-external',
+      '.codicon-add',
+      '.codicon-trash',
+    ]);
+    await checkAlignment(
+      card,
+      ['.remote-view__card-title span', '.remote-view__address', 'code'],
+      'left',
+    );
+    await checkAlignment(card, ['.codicon-folder', 'code', '.codicon-edit']);
     await click('Edit path for staging');
     const input = frame.getByLabel('Path for staging');
     await input.fill('/srv/example');
     await input.press('Enter');
     await frame.getByText('/srv/example', { exact: true }).waitFor();
+    await checkAlignment(card, ['.codicon-add', '.codicon-edit'], 'left');
+    await checkAlignment(card, ['.codicon-trash', '.codicon-discard'], 'left');
     await click('Add project on staging');
     assert.equal(await frame.locator('#sshHost').inputValue(), 'staging');
     assert.equal(await frame.locator('#remotePath').inputValue(), '/srv/example');

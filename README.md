@@ -27,7 +27,7 @@ Choose one or more tags to see projects with any of those tags. Combine tags wit
 
 ## Remote
 
-Select an SSH host to connect in a new window. Click its path to change the starting folder, or use the reset arrow to return to the default. Use **+** beside a connection to save a project on that host. You can also type an SSH alias or hostname directly in **Add Project**.
+Select an SSH host to connect in a new window. Hover over a host or focus it with the keyboard to show its actions. On touch screens, actions stay visible. Click its path to change the starting folder, or use the reset arrow to return to the default. Use **+** beside a connection to save a project on that host. You can also type an SSH alias or hostname directly in **Add Project**.
 
 To remove a connection, click the trash icon beside the host and confirm **Remove**. The connection and its listed aliases move to **Removed**, where you can **Restore** them later. Your SSH config, saved paths, and projects stay intact. Use **Open SSH config** to edit the underlying file yourself.
 
@@ -63,7 +63,7 @@ ext install DevEmbers.projectify
 
 1. Click the folder-shaped **P** in the Activity Bar to open Projectify
 2. Click **+** in the Projectify title bar to add a local folder or SSH project
-3. Hover over a project and use the gear icon to configure groups, tags, icons, and more
+3. Hover over a project or focus it with the keyboard and use the gear icon to configure groups, tags, icons, and more
 4. Click a project to open it, or use **More actions** (…) to copy its path, rename it, or remove it from Projectify
 5. Use **Projectify** commands in the Command Palette to switch projects, manage tags, and open settings
 

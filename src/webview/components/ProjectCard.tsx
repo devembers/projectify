@@ -99,13 +99,6 @@ export function ProjectCard({
             )}
           </button>
 
-          {(isCurrent || isActive) && (
-            <span
-              className={`project-card__status-dot ${isCurrent ? 'project-card__status-dot--current' : 'project-card__status-dot--active'}`}
-              title={isCurrent ? 'Current project' : 'Open in another window'}
-            />
-          )}
-
           {editing ? (
             <div className="project-card__name--editing" onClick={(e) => e.stopPropagation()}>
               <EditDialog
@@ -128,18 +121,19 @@ export function ProjectCard({
               onDoubleClick={handleDoubleClick}
               title={`${displayPath(project)}\nAlt+click to open in a new window · F2 to rename`}
             >
-              {project.name}
+              <span className="project-card__label">{project.name}</span>
+              {(isCurrent || isActive) && (
+                <span
+                  className={`project-card__status-dot ${isCurrent ? 'project-card__status-dot--current' : 'project-card__status-dot--active'}`}
+                  title={isCurrent ? 'Current project' : 'Open in another window'}
+                />
+              )}
             </button>
           )}
           <div className="project-card__actions">
+            <IconButton icon="settings-gear" title="Configure" onClick={() => onConfigure(project.id)} />
             <IconButton
-              className="on-hover"
-              icon="settings-gear"
-              title="Configure"
-              onClick={() => onConfigure(project.id)}
-            />
-            <IconButton
-              className={project.isFavorite ? 'starred' : 'on-hover'}
+              className={project.isFavorite ? 'starred' : undefined}
               icon={project.isFavorite ? 'star-full' : 'star-empty'}
               title={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
               onClick={handleToggleFavorite}

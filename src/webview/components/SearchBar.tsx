@@ -30,7 +30,7 @@ export function SearchBar({ remote, value, onChange }: SearchBarProps) {
       {!value && <kbd aria-hidden="true">/</kbd>}
       {value && (
         <button
-          className="search-bar__clear"
+          className="icon-button search-bar__clear"
           onClick={() => {
             onChange('');
             inputRef.current?.focus();

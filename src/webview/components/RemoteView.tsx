@@ -150,7 +150,8 @@ function RemoteCard({
               title={`Connect to ${alias}`}
               onClick={() => postMessage({ type: 'action:connectRemoteHost', host: alias })}
             >
-              {name} <span className="codicon codicon-link-external" />
+              <span>{name}</span>
+              <span className="codicon codicon-link-external" aria-hidden="true" />
             </button>
             <IconButton icon="add" title={`Add project on ${alias}`} onClick={onAdd} />
             <IconButton
@@ -200,7 +201,7 @@ function RemoteCard({
             >
               <span className={`codicon codicon-${!hasOverride && !host.user ? 'warning' : 'folder'}`} />
               <code>{path}</code>
-              <span className="codicon codicon-edit" />
+              <span className="codicon codicon-edit" aria-hidden="true" />
             </button>
             {hasOverride && (
               <IconButton

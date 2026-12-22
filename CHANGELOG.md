@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1] - 2026-12-22
+
+### Fixed
+
+- Centered icons beside input fields, project names, and tag controls
+- Aligned SSH names, addresses, paths, and action buttons in the Remote view
+- Show project, tag, and SSH actions on hover or keyboard focus and keep them visible on touch screens
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

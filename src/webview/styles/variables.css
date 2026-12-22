@@ -51,6 +51,8 @@
   --small-size: var(--vscode-fontSize-label3, 10px);
   --semibold: var(--vscode-fontWeight-semiBold, 600);
   --icon-size: var(--vscode-codiconFontSize, 16px);
+  --action-size: 22px;
+  --item-gap: var(--space-sm);
   --header-height: var(--vscode-spacing-size280, 28px);
   --gutter: var(--space-md);
   --row-gap: var(--space-xxs);

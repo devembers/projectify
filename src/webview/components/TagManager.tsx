@@ -72,7 +72,12 @@ export function TagManager({ tags, projects, onRename }: TagManagerProps) {
             if (e.key === 'Enter') handleCreateTag();
           }}
         />
-        <IconButton icon="add" title="Create tag" onClick={handleCreateTag} />
+        <IconButton
+          icon="add"
+          title="Create tag"
+          onClick={handleCreateTag}
+          disabled={!newTagName.trim() || duplicate}
+        />
       </div>
 
       {duplicate && (

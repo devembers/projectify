@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { IconButton } from './IconButton.js';
 
 export interface EnvVarDraft {
   key: string;
@@ -55,13 +56,12 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
                 value={value}
                 onChange={(e) => handleValueChange(key, e.target.value)}
               />
-              <button
-                className="env-var-editor__remove"
-                onClick={() => handleRemove(key)}
+              <IconButton
+                icon="close"
+                danger
                 title={`Remove ${key}`}
-              >
-                <span className="codicon codicon-close" />
-              </button>
+                onClick={() => handleRemove(key)}
+              />
             </div>
           ))}
         </div>
@@ -85,14 +85,7 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
           onChange={(e) => setNewValue(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
         />
-        <button
-          className="env-var-editor__add-btn"
-          onClick={handleAdd}
-          disabled={!newKey.trim()}
-          title="Add variable"
-        >
-          <span className="codicon codicon-add" />
-        </button>
+        <IconButton icon="add" title="Add variable" onClick={handleAdd} disabled={!newKey.trim()} />
       </div>
     </div>
   );
