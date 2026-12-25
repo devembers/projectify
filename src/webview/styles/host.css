@@ -1,0 +1,98 @@
+/*
+ * Unlayered rules. VS Code injects its own webview styles without a cascade layer in older
+ * versions, and Codicons ships unlayered CSS, so layered rules cannot override either one.
+ */
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--vscode-font-family);
+  font-size: var(--body-size);
+  font-weight: var(--vscode-font-weight);
+  color: var(--fg-primary);
+  background-color: var(--vscode-sideBar-background);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fields show focus on their border. */
+input:focus {
+  outline: none;
+}
+
+/* Match Codicons' font selector and center the glyph independently of text baselines. */
+.codicon[class*='codicon-'] {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  font-size: var(--icon-size);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* The workbench preformatted-text color pair is intended for document prose. */
+.app code,
+.app kbd {
+  color: inherit;
+  background: transparent;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.app kbd {
+  color: var(--fg-secondary);
+}
+
+/* Make room for the tab labels, then for the icons alone. */
+@media (max-width: 270px) {
+  .toolbar-tab .codicon.codicon {
+    display: none;
+  }
+}
+@media (max-width: 210px) {
+  .toolbar-tab .codicon.codicon {
+    display: inline-grid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}
+
+/* The classic workbench marks the active view with an underline. */
+.app--classic .toolbar-tab[aria-selected='true'] {
+  background: transparent;
+  box-shadow: inset 0 -1px var(--vscode-panelTitle-activeBorder, var(--border-focus));
+}
+
+/* ── High-contrast themes ── */
+:is(body.vscode-high-contrast, body.vscode-high-contrast-light) {
+  & .tag-badge {
+    background: transparent !important;
+    color: var(--fg-primary) !important;
+    border-width: 1px !important;
+    border-style: solid !important;
+  }
+
+  & .project-card__status-dot {
+    border: 1px solid currentColor;
+  }
+
+  & :is([aria-pressed='true'], [role='tab'][aria-selected='true']) {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  /* These themes have no hover background, so outline the option instead. */
+  &
+    :is([data-slot='autocomplete-item'], [data-slot='toggle-group-item']):is(
+      :hover,
+      [data-highlighted]
+    ) {
+    outline: 1px dashed var(--vscode-contrastActiveBorder, currentColor);
+    outline-offset: -1px;
+  }
+}

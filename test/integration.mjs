@@ -87,7 +87,7 @@ async function withSidebar(test) {
     await page.locator('.monaco-workbench').first().waitFor();
     const sidebar = await waitFor(async () => {
       const frame = page.frames().find((frame) => frame.url().includes('fake.html'));
-      if (frame && (await frame.locator('.toolbar-tabs').count())) return frame;
+      if (frame && (await frame.locator('.toolbar').count())) return frame;
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+p' : 'Control+Alt+p');
       await sleep(350);
     }, 'Projectify did not load');
@@ -98,7 +98,13 @@ async function withSidebar(test) {
         .and(page.getByLabel(title, { exact: true }))
         .first()
         .click();
-    await test(sidebar, (title) => sidebar.getByTitle(title, { exact: true }).first().click(), native);
+    const click = (name) =>
+      sidebar
+        .getByRole('button', { name, exact: true })
+        .or(sidebar.getByRole('tab', { name, exact: true }))
+        .first()
+        .click();
+    await test(sidebar, click, native);
   } catch (error) {
     console.error(errors.slice(-2000));
     throw error;
@@ -142,7 +148,7 @@ try {
     await native('Add Project');
     await frame.locator('#folderPath').fill(workspace);
     await frame.getByText(/Already saved as/).waitFor();
-    assert.ok(await frame.locator('.panel-btn--primary').isDisabled());
+    assert.ok(await frame.getByRole('button', { name: 'Add Project', exact: true }).isDisabled());
     await click('Close');
     await click('Tags');
     await checkAlignment(frame.locator('.tag-manager__create'), ['input', '.codicon-add']);
@@ -208,7 +214,7 @@ try {
       'left',
     );
     await checkAlignment(card, ['.codicon-folder', 'code', '.codicon-edit']);
-    await click('Edit path for staging');
+    await card.locator('.remote-view__card-path').click();
     const input = frame.getByLabel('Path for staging');
     await input.fill('/srv/example');
     await input.press('Enter');
@@ -231,7 +237,7 @@ try {
     await click('Remove connection staging');
     await frame.getByText('Cancel', { exact: true }).click();
     await click('Remove connection staging');
-    await frame.getByText('Remove', { exact: true }).click();
+    await frame.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click();
     await frame.getByText('View removed connections').waitFor();
     assert.deepEqual((await readStorage()).removedHosts, ['staging', 'stage']);
     assert.equal(await readFile(ssh, 'utf8'), config);
@@ -250,9 +256,9 @@ try {
     assert.equal(await readFile(ssh, 'utf8'), config);
     await click('Groups');
     await frame.locator('.search-bar__input').fill('SSH example');
-    await click('More actions');
+    await click('More actions for SSH example');
     await click('Remove');
-    await frame.locator('.confirm-dialog__btn--confirm').click();
+    await frame.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click();
     await frame.getByText('No matching projects').waitFor();
     assert.equal((await readStorage()).projects.length, 1);
   });

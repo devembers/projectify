@@ -1,6 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
-
+import { useState } from 'react';
 import metadata from '@vscode/codicons/dist/metadata.json';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { PopoverContent } from '@/components/ui/popover';
+import { Toggle } from '@/components/ui/toggle';
+import { Hint } from './Hint.js';
 
 // Use the installed font's catalog so upgrades cannot leave blank or duplicate choices.
 const iconsByCategory = new Map<string, string[]>();
@@ -19,76 +23,67 @@ const ALL_ICONS = Array.from(searchTerms.keys());
 interface IconPickerProps {
   currentIcon: string | null;
   onSelect: (icon: string | null) => void;
-  onClose: () => void;
 }
 
-export function IconPicker({ currentIcon, onSelect, onClose }: IconPickerProps) {
+/** The content of a Popover. It focuses the search field when it opens. */
+export function IconPicker(props: IconPickerProps) {
+  return (
+    <PopoverContent aria-label="Choose an icon">
+      <Icons {...props} />
+    </PopoverContent>
+  );
+}
+
+// Mounted only while the popover is open, so each opening starts with an empty search.
+function Icons({ currentIcon, onSelect }: IconPickerProps) {
   const [search, setSearch] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  // Close on click outside
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [onClose]);
 
   const filtered = search
     ? ALL_ICONS.filter((name) => searchTerms.get(name)?.includes(search.toLowerCase().trim()))
     : null;
 
+  const renderIcon = (name: string) => (
+    <Hint key={name} text={name}>
+      <Toggle
+        variant="cell"
+        size="icon"
+        aria-label={name}
+        pressed={currentIcon === name}
+        onPressedChange={() => onSelect(name)}
+      >
+        <span aria-hidden="true" className={`codicon codicon-${name}`} />
+      </Toggle>
+    </Hint>
+  );
+
   return (
-    <div
-      className="icon-picker"
-      ref={ref}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onClose();
-        }
-        if (event.key === 'Enter' && event.target === inputRef.current && filtered?.length) {
-          event.preventDefault();
-          onSelect(filtered[0]);
-        }
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <input
-        ref={inputRef}
+    <>
+      <Input
         aria-label="Search icons"
-        className="icon-picker__search"
-        type="text"
         placeholder="Search icons..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && filtered?.length) {
+            e.preventDefault();
+            onSelect(filtered[0]);
+          }
+        }}
       />
       {currentIcon && (
-        <button className="icon-picker__reset" onClick={() => onSelect(null)}>
-          <span className="codicon codicon-discard" /> Reset to default
-        </button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-start text-xs"
+          onClick={() => onSelect(null)}
+        >
+          <span aria-hidden="true" className="codicon codicon-discard" /> Reset to default
+        </Button>
       )}
       <div className="emoji-picker__scroll">
         {filtered ? (
           <div className="icon-picker__grid">
-            {filtered.map((name) => (
-              <button
-                key={name}
-                className={`icon-picker__item ${currentIcon === name ? 'icon-picker__item--selected' : ''}`}
-                title={name}
-                onClick={() => onSelect(name)}
-              >
-                <span className={`codicon codicon-${name}`} />
-              </button>
-            ))}
+            {filtered.map(renderIcon)}
             {filtered.length === 0 && (
               <div className="icon-picker__empty">No icons matching "{search}"</div>
             )}
@@ -97,22 +92,11 @@ export function IconPicker({ currentIcon, onSelect, onClose }: IconPickerProps) 
           ICON_GROUPS.map((group) => (
             <div key={group.label}>
               <div className="emoji-picker__group-label">{group.label}</div>
-              <div className="icon-picker__grid">
-                {group.icons.map((name) => (
-                  <button
-                    key={name}
-                    className={`icon-picker__item ${currentIcon === name ? 'icon-picker__item--selected' : ''}`}
-                    title={name}
-                    onClick={() => onSelect(name)}
-                  >
-                    <span className={`codicon codicon-${name}`} />
-                  </button>
-                ))}
-              </div>
+              <div className="icon-picker__grid">{group.icons.map(renderIcon)}</div>
             </div>
           ))
         )}
       </div>
-    </div>
+    </>
   );
 }

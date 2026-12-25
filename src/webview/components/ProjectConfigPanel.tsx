@@ -1,4 +1,8 @@
 import { useState, useMemo, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import type { Project, Tag } from '../../types.js';
 import { postMessage } from '../vscodeApi.js';
 import { locationError, ProjectPanel, ProjectPreview } from './ProjectPanel.js';
@@ -108,12 +112,8 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
       <div className="project-config__section">
         <div className="project-config__section-title">Appearance &amp; organization</div>
         <div className="project-config__field">
-          <label htmlFor="name" className="project-config__label">
-            Name
-          </label>
-          <input
-            className="panel-input"
-            type="text"
+          <Label htmlFor="name">Name</Label>
+          <Input
             id="name"
             autoFocus
             value={name}
@@ -126,18 +126,26 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
 
         <div className="project-config__visuals">
           <div className="project-config__field">
-            <label className="project-config__label">Icon</label>
+            <span className="text-sm font-medium">Icon</span>
             <div className="project-config__icon-row">
-              <button
-                className="project-config__icon-btn"
-                onClick={() => {
-                  setShowIconPicker(!showIconPicker);
-                  setShowEmojiPicker(false);
-                }}
-              >
-                <span className={`codicon codicon-${customIcon ?? 'code'}`} />
-                <span>{customIcon ?? 'Default'}</span>
-              </button>
+              <Popover open={showIconPicker} onOpenChange={setShowIconPicker}>
+                <PopoverTrigger
+                  render={<Button variant="outline" size="sm" />}
+                  className="min-w-0 wrap-anywhere whitespace-normal"
+                  aria-label={`Icon: ${customIcon ?? 'default'}`}
+                >
+                  <span aria-hidden="true" className={`codicon codicon-${customIcon ?? 'code'}`} />
+                  <span>{customIcon ?? 'Default'}</span>
+                </PopoverTrigger>
+                <IconPicker
+                  currentIcon={customIcon}
+                  onSelect={(icon) => {
+                    setCustomIcon(icon);
+                    if (icon) setEmoji('');
+                    setShowIconPicker(false);
+                  }}
+                />
+              </Popover>
               {customIcon && (
                 <IconButton
                   icon="discard"
@@ -146,37 +154,18 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
                 />
               )}
             </div>
-            {showIconPicker && (
-              <div style={{ position: 'relative', zIndex: 20 }}>
-                <IconPicker
-                  currentIcon={customIcon}
-                  onSelect={(icon) => {
-                    setCustomIcon(icon);
-                    if (icon) setEmoji('');
-                    setShowIconPicker(false);
-                  }}
-                  onClose={() => setShowIconPicker(false)}
-                />
-              </div>
-            )}
           </div>
 
           <div className="project-config__field">
-            <label className="project-config__label">Emoji</label>
+            <span className="text-sm font-medium">Emoji</span>
             <div className="project-config__icon-row">
-              <button
-                className="project-config__icon-btn"
-                onClick={() => {
-                  setShowEmojiPicker(!showEmojiPicker);
-                  setShowIconPicker(false);
-                }}
-              >
-                <span>{emoji || 'None'}</span>
-              </button>
-              {emoji && <IconButton icon="discard" title="Clear emoji" onClick={() => setEmoji('')} />}
-            </div>
-            {showEmojiPicker && (
-              <div style={{ position: 'relative', zIndex: 20 }}>
+              <Popover open={showEmojiPicker} onOpenChange={setShowEmojiPicker}>
+                <PopoverTrigger
+                  render={<Button variant="outline" size="sm" />}
+                  aria-label={`Emoji: ${emoji || 'none'}`}
+                >
+                  {emoji || 'None'}
+                </PopoverTrigger>
                 <EmojiPicker
                   currentEmoji={emoji || null}
                   onSelect={(e) => {
@@ -184,16 +173,16 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
                     if (e) setCustomIcon(null);
                     setShowEmojiPicker(false);
                   }}
-                  onClose={() => setShowEmojiPicker(false)}
                 />
-              </div>
-            )}
+              </Popover>
+              {emoji && <IconButton icon="discard" title="Clear emoji" onClick={() => setEmoji('')} />}
+            </div>
           </div>
         </div>
 
         <div className="project-config__field">
-          <label className="project-config__label">Tags</label>
-          <div className="project-config__tag-list">
+          <span className="text-sm font-medium">Tags</span>
+          <div className="project-config__tag-list" role="group" aria-label="Tags">
             {tags.map((tag, index) => (
               <TagChip
                 key={tag.name}
@@ -212,11 +201,8 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
         </div>
 
         <div className="project-config__field">
-          <label htmlFor="group" className="project-config__label">
-            Group
-          </label>
+          <Label htmlFor="group">Group</Label>
           <GroupInput
-            className="panel-input"
             placeholder="e.g. Work/Frontend"
             value={group}
             onChange={setGroup}
@@ -231,12 +217,8 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
       <div className="project-config__section">
         <div className="project-config__section-title">Location</div>
         <div className="project-config__field">
-          <label htmlFor="rootPath" className="project-config__label">
-            Path
-          </label>
-          <input
-            className="panel-input"
-            type="text"
+          <Label htmlFor="rootPath">Path</Label>
+          <Input
             id="rootPath"
             value={rootPath}
             onChange={(e) => setRootPath(e.target.value)}
@@ -252,12 +234,8 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
         )}
         {project.remoteHost && (
           <div className="project-config__field">
-            <label htmlFor="remoteHost" className="project-config__label">
-              Remote Host
-            </label>
-            <input
-              className="panel-input"
-              type="text"
+            <Label htmlFor="remoteHost">Remote Host</Label>
+            <Input
               id="remoteHost"
               value={remoteHost}
               onChange={(e) => setRemoteHost(e.target.value)}
@@ -275,12 +253,8 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
           <div className="project-config__section-title">Launch</div>
 
           <div className="project-config__field">
-            <label htmlFor="terminalProfile" className="project-config__label">
-              Terminal Profile
-            </label>
-            <input
-              className="panel-input"
-              type="text"
+            <Label htmlFor="terminalProfile">Terminal Profile</Label>
+            <Input
               placeholder="Default shell"
               id="terminalProfile"
               value={terminalProfile}
@@ -292,7 +266,7 @@ export function ProjectConfigPanel({ project, tags, projects, onClose }: Project
           </div>
 
           <div className="project-config__field">
-            <label className="project-config__label">Environment Variables</label>
+            <span className="text-sm font-medium">Environment Variables</span>
             <EnvVarEditor envVars={envVars} onChange={setEnvVars} pendingRef={envVarPendingRef} />
           </div>
         </div>

@@ -1,33 +1,43 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+
 interface ConfirmDialogProps {
-  message: string;
+  open: boolean;
+  title: string;
+  description?: string;
   confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 export function ConfirmDialog({
-  message,
+  open,
+  title,
+  description,
   confirmLabel = 'Confirm',
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   return (
-    <div
-      className="confirm-dialog"
-      role="group"
-      aria-label={message}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onCancel();
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <span className="confirm-dialog__text">{message}</span>
-      <button autoFocus className="confirm-dialog__btn confirm-dialog__btn--cancel" onClick={onCancel}>
-        Cancel
-      </button>
-      <button className="confirm-dialog__btn confirm-dialog__btn--confirm" onClick={onConfirm}>
-        {confirmLabel}
-      </button>
-    </div>
+    <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

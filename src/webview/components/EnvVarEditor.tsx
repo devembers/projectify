@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Input } from '@/components/ui/input';
 import { IconButton } from './IconButton.js';
 
 export interface EnvVarDraft {
@@ -49,10 +50,9 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
           {entries.map(([key, value]) => (
             <div key={key} className="env-var-editor__row">
               <span className="env-var-editor__key">{key}</span>
-              <input
+              <Input
                 aria-label={`Value for ${key}`}
-                className="env-var-editor__value"
-                type="text"
+                className="min-h-(--action-size) font-mono text-sm"
                 value={value}
                 onChange={(e) => handleValueChange(key, e.target.value)}
               />
@@ -67,18 +67,16 @@ export function EnvVarEditor({ envVars, onChange, pendingRef }: EnvVarEditorProp
         </div>
       )}
       <div className="env-var-editor__add">
-        <input
-          className="env-var-editor__add-key"
-          type="text"
+        <Input
+          className="env-var-editor__add-key min-h-(--action-size) font-mono text-sm"
           aria-label="Variable name"
           placeholder="KEY"
           value={newKey}
           onChange={(e) => setNewKey(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
         />
-        <input
-          className="env-var-editor__add-value"
-          type="text"
+        <Input
+          className="env-var-editor__add-value min-h-(--action-size) font-mono text-sm"
           aria-label="Variable value"
           placeholder="value"
           value={newValue}

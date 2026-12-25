@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { SSHHost } from '../../types.js';
 import { remotePath } from '../../shared/location.js';
 import { postMessage } from '../vscodeApi.js';
 import { connections, hostLabel, hostPath, matchesHost, type Connection } from '../utils/hosts.js';
 import { IconButton } from './IconButton.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { Hint } from './Hint.js';
 
 interface RemoteViewProps {
   query: string;
@@ -40,14 +44,12 @@ export function RemoteView({
   if (!sshHosts.length) {
     return (
       <div className="empty-state">
-        <span className="empty-state__icon codicon codicon-remote" />
+        <span aria-hidden="true" className="empty-state__icon codicon codicon-remote" />
         <h2 className="empty-state__title">No SSH connections</h2>
         <p className="empty-state__desc">
           Add a host to <code>~/.ssh/config</code> to connect from here.
         </p>
-        <button className="panel-btn panel-btn--primary" onClick={editConfig}>
-          Open SSH config
-        </button>
+        <Button onClick={editConfig}>Open SSH config</Button>
       </div>
     );
   }
@@ -55,30 +57,40 @@ export function RemoteView({
   return (
     <div className="remote-view">
       <div className="remote-view__toolbar">
-        <div className="scopes" role="group" aria-label="Show SSH connections">
-          <button aria-pressed={!restoring} onClick={() => setShowRemoved(false)}>
+        <ToggleGroup
+          className="scopes"
+          aria-label="Show SSH connections"
+          value={[restoring ? 'removed' : 'hosts']}
+          onValueChange={([next]) => next && setShowRemoved(next === 'removed')}
+        >
+          <ToggleGroupItem value="hosts">
             Hosts <span>{active.length}</span>
-          </button>
+          </ToggleGroupItem>
           {removed.length > 0 && (
-            <button aria-pressed={restoring} onClick={() => setShowRemoved(true)}>
+            <ToggleGroupItem value="removed">
               Removed <span>{removed.length}</span>
-            </button>
+            </ToggleGroupItem>
           )}
-        </div>
+        </ToggleGroup>
         <IconButton title="Open SSH config" icon="go-to-file" onClick={editConfig} />
       </div>
       {!matches.length && (
         <div className="project-list--empty" role="status">
           {query.trim() ? (
             <>
-              <span className="codicon codicon-search-stop" />
-              No matching hosts<button onClick={onClear}>Clear search</button>
+              <span aria-hidden="true" className="codicon codicon-search-stop" />
+              No matching hosts
+              <Button variant="link" size="none" onClick={onClear}>
+                Clear search
+              </Button>
             </>
           ) : (
             <>
-              <span className="codicon codicon-remote" />
+              <span aria-hidden="true" className="codicon codicon-remote" />
               All connections removed
-              <button onClick={() => setShowRemoved(true)}>View removed connections</button>
+              <Button variant="link" size="none" onClick={() => setShowRemoved(true)}>
+                View removed connections
+              </Button>
             </>
           )}
         </div>
@@ -129,55 +141,62 @@ function RemoteCard({
   return (
     <article className="remote-view__card">
       <div className="remote-view__heading">
-        <span className="codicon codicon-remote" />
+        <span aria-hidden="true" className="codicon codicon-remote" />
         {removed ? (
           <>
             <strong className="remote-view__card-title">{name}</strong>
-            <button
-              className="text-action"
-              title={`Restore ${alias}`}
+            <Button
+              variant="link"
+              size="none"
+              className="p-[3px] text-sm"
+              aria-label={`Restore ${alias}`}
               data-navigate
               onClick={toggleRemoved}
             >
               Restore
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button
-              className="remote-view__card-title"
-              data-navigate
-              title={`Connect to ${alias}`}
-              onClick={() => postMessage({ type: 'action:connectRemoteHost', host: alias })}
-            >
-              <span>{name}</span>
-              <span className="codicon codicon-link-external" aria-hidden="true" />
-            </button>
+            <Hint hoverOnly text={`Connect to ${alias}`}>
+              <Button
+                variant="row"
+                size="none"
+                className="remote-view__card-title min-h-(--action-size) min-w-0 flex-1 gap-(--space-xs) text-base hover:text-link"
+                data-navigate
+                onClick={() => postMessage({ type: 'action:connectRemoteHost', host: alias })}
+              >
+                <span>{name}</span>
+                <span aria-hidden="true" className="codicon codicon-link-external" />
+              </Button>
+            </Hint>
             <IconButton icon="add" title={`Add project on ${alias}`} onClick={onAdd} />
             <IconButton
               icon="trash"
               title={`Remove connection ${alias}`}
               danger
-              onClick={() => setConfirming(!confirming)}
+              onClick={() => setConfirming(true)}
             />
           </>
         )}
       </div>
       <div className="remote-view__address">{hostLabel(host)}</div>
       {host.identityFile && (
-        <div className="remote-view__address" title={host.identityFile}>
-          Key · {host.identityFile.split('/').pop()}
+        <div className="remote-view__address">
+          <Hint text={host.identityFile}>
+            <span tabIndex={0}>Key · {host.identityFile.split('/').pop()}</span>
+          </Hint>
         </div>
       )}
       {!removed &&
         (editing !== null ? (
           <div className="remote-view__editor">
-            <input
+            <Input
               autoFocus
               onFocus={(e) => e.target.select()}
               aria-label={`Path for ${alias}`}
               aria-invalid={invalid}
-              className="panel-input remote-view__path-input"
+              className="font-mono"
               placeholder={remotePath(host.user)}
               value={editing}
               onChange={(e) => setEditing(e.target.value)}
@@ -194,15 +213,21 @@ function RemoteCard({
           </div>
         ) : (
           <div className="remote-view__path-row">
-            <button
-              className="remote-view__card-path"
-              title={`Edit path for ${alias}`}
-              onClick={() => setEditing(path)}
-            >
-              <span className={`codicon codicon-${!hasOverride && !host.user ? 'warning' : 'folder'}`} />
-              <code>{path}</code>
-              <span className="codicon codicon-edit" aria-hidden="true" />
-            </button>
+            <Hint text={`Edit path for ${alias}`}>
+              <Button
+                variant="row"
+                size="none"
+                className="remote-view__card-path min-h-(--action-size) min-w-0 flex-1 gap-(--item-gap) text-sm text-muted-foreground hover:text-link"
+                onClick={() => setEditing(path)}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`codicon codicon-${!hasOverride && !host.user ? 'warning' : 'folder'}`}
+                />
+                <code>{path}</code>
+                <span aria-hidden="true" className="codicon codicon-edit" />
+              </Button>
+            </Hint>
             {hasOverride && (
               <IconButton
                 icon="discard"
@@ -212,14 +237,14 @@ function RemoteCard({
             )}
           </div>
         ))}
-      {confirming && (
-        <ConfirmDialog
-          message={`Remove ${name} from Projectify? Your SSH config and saved projects will stay unchanged.`}
-          confirmLabel="Remove"
-          onConfirm={toggleRemoved}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Remove ${name} from Projectify?`}
+        description="Your SSH config and saved projects will stay unchanged."
+        confirmLabel="Remove"
+        onConfirm={toggleRemoved}
+        onCancel={() => setConfirming(false)}
+      />
     </article>
   );
 }

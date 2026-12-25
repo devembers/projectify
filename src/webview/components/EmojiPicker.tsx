@@ -1,4 +1,9 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { PopoverContent } from '@/components/ui/popover';
+import { Toggle } from '@/components/ui/toggle';
+import { Hint } from './Hint.js';
 
 interface EmojiEntry {
   emoji: string;
@@ -450,97 +455,81 @@ const ALL_EMOJIS = EMOJI_GROUPS.flatMap((g) => g.emojis);
 interface EmojiPickerProps {
   currentEmoji: string | null;
   onSelect: (emoji: string | null) => void;
-  onClose: () => void;
 }
 
-export function EmojiPicker({ currentEmoji, onSelect, onClose }: EmojiPickerProps) {
+/** The content of a Popover. It focuses the search field when it opens. */
+export function EmojiPicker(props: EmojiPickerProps) {
+  return (
+    <PopoverContent aria-label="Choose an emoji">
+      <Emojis {...props} />
+    </PopoverContent>
+  );
+}
+
+// Mounted only while the popover is open, so each opening starts with an empty search.
+function Emojis({ currentEmoji, onSelect }: EmojiPickerProps) {
   const [search, setSearch] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [onClose]);
 
   const query = search.toLowerCase().trim();
   const filtered = query
     ? ALL_EMOJIS.filter((e) => e.name.includes(query) || e.emoji.includes(search))
     : null;
 
+  const renderEmoji = (entry: EmojiEntry, i: number) => (
+    <Hint key={i} text={entry.name}>
+      <Toggle
+        variant="cell"
+        size="icon-lg"
+        aria-label={entry.name}
+        pressed={currentEmoji === entry.emoji}
+        onPressedChange={() => onSelect(entry.emoji)}
+      >
+        {entry.emoji}
+      </Toggle>
+    </Hint>
+  );
+
   return (
-    <div className="icon-picker" ref={ref} onKeyDown={(event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-      if (event.key === 'Enter' && event.target === inputRef.current && filtered?.length) {
-        event.preventDefault();
-        onSelect(filtered[0].emoji);
-      }
-    }} onClick={(e) => e.stopPropagation()}>
-      <input
-        ref={inputRef}
-        aria-label="Search emojis" className="icon-picker__search"
-        type="text"
+    <>
+      <Input
+        aria-label="Search emojis"
         placeholder="Search emojis..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && filtered?.length) {
+            e.preventDefault();
+            onSelect(filtered[0].emoji);
+          }
+        }}
       />
       {currentEmoji && (
-        <button
-          className="icon-picker__reset"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-start text-xs"
           onClick={() => onSelect(null)}
         >
-          <span className="codicon codicon-discard" /> Clear emoji
-        </button>
+          <span aria-hidden="true" className="codicon codicon-discard" /> Clear emoji
+        </Button>
       )}
       <div className="emoji-picker__scroll">
         {filtered ? (
           <div className="icon-picker__grid icon-picker__grid--emoji">
-            {filtered.map((entry, i) => (
-              <button
-                key={i}
-                className={`icon-picker__item icon-picker__item--emoji ${currentEmoji === entry.emoji ? 'icon-picker__item--selected' : ''}`}
-                onClick={() => onSelect(entry.emoji)}
-                title={entry.name}
-              >
-                {entry.emoji}
-              </button>
-            ))}
-            {filtered.length === 0 && (
-              <div className="icon-picker__empty">No matching emoji</div>
-            )}
+            {filtered.map(renderEmoji)}
+            {filtered.length === 0 && <div className="icon-picker__empty">No matching emoji</div>}
           </div>
         ) : (
           EMOJI_GROUPS.map((group) => (
             <div key={group.label}>
               <div className="emoji-picker__group-label">{group.label}</div>
               <div className="icon-picker__grid icon-picker__grid--emoji">
-                {group.emojis.map((entry, i) => (
-                  <button
-                    key={i}
-                    className={`icon-picker__item icon-picker__item--emoji ${currentEmoji === entry.emoji ? 'icon-picker__item--selected' : ''}`}
-                    onClick={() => onSelect(entry.emoji)}
-                    title={entry.name}
-                  >
-                    {entry.emoji}
-                  </button>
-                ))}
+                {group.emojis.map(renderEmoji)}
               </div>
             </div>
           ))
         )}
       </div>
-    </div>
+    </>
   );
 }

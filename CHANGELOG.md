@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Rebuilt the sidebar controls on shadcn components, themed with VS Code’s own colors, so tabs, pickers, suggestions, and confirmations have consistent keyboard and screen reader support
+- Show hints in the style of VS Code’s hovers, on hover and on keyboard focus of icon buttons
+- Icon, emoji, and color pickers open in popovers, and removing a project, tag, or connection asks in a dialog
+
+### Fixed
+
+- Removed the extra side padding and off-theme focus outlines in older VS Code versions
+
 ## [0.4.1] - 2026-12-22
 
 ### Fixed

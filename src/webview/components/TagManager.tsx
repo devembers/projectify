@@ -1,9 +1,14 @@
 import { useState, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Project, Tag } from '../../types.js';
 import { postMessage } from '../vscodeApi.js';
 import { IconButton } from './IconButton.js';
 import { EditDialog } from './EditDialog.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { Hint } from './Hint.js';
 import { useTheme, getDefaultColors, getTagPalette } from '../utils/themeUtils.js';
 
 interface TagManagerProps {
@@ -52,17 +57,20 @@ export function TagManager({ tags, projects, onRename }: TagManagerProps) {
     setConfirmDelete(null);
   };
 
-  const handleColorChange = (tagName: string, color: string) => {
-    postMessage({ type: 'action:updateTagColor', name: tagName, color });
+  const tagColor = (tag: Tag, index: number) => tag.color ?? defaults[index % defaults.length];
+
+  // Choosing the current color again clears the group, so there is nothing to save.
+  const handleColorChange = (tagName: string, color: string | undefined) => {
+    if (color) postMessage({ type: 'action:updateTagColor', name: tagName, color });
     setColorPickerTag(null);
   };
 
   return (
     <div className="tag-manager">
       <div className="tag-manager__create">
-        <input
+        <Input
           ref={inputRef}
-          className="tag-manager__create-input"
+          className="flex-1 px-(--space-md)"
           aria-label="New tag name"
           aria-invalid={duplicate}
           placeholder="New tag name"
@@ -92,21 +100,41 @@ export function TagManager({ tags, projects, onRename }: TagManagerProps) {
       ) : (
         <div className="tag-manager__list">
           {tags.map((tag, index) => (
-            <div
-              key={tag.name}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setColorPickerTag(null);
-              }}
-            >
+            <div key={tag.name}>
               <div className="tag-manager__item">
-                <button
-                  aria-label={`Change color of ${tag.name}`}
-                  className="tag-manager__color"
-                  style={{ backgroundColor: tag.color ?? defaults[index % defaults.length] }}
-                  onClick={() => setColorPickerTag(colorPickerTag === tag.name ? null : tag.name)}
-                  title="Change color"
-                  aria-expanded={colorPickerTag === tag.name}
-                />
+                <Popover
+                  open={colorPickerTag === tag.name}
+                  onOpenChange={(open) => setColorPickerTag(open ? tag.name : null)}
+                >
+                  <Hint text="Change color">
+                    <PopoverTrigger
+                      render={<Button variant="outline" size="none" />}
+                      aria-label={`Change color of ${tag.name}`}
+                      className="size-4 rounded-full"
+                      style={{ backgroundColor: tagColor(tag, index) }}
+                    />
+                  </Hint>
+                  <PopoverContent className="w-[188px]" aria-label={`Choose color for ${tag.name}`}>
+                    <ToggleGroup
+                      variant="cell"
+                      size="none"
+                      aria-label={`Colors for ${tag.name}`}
+                      value={[tagColor(tag, index)]}
+                      onValueChange={([color]) => handleColorChange(tag.name, color)}
+                    >
+                      {tagColors.map((color) => (
+                        <Hint key={color} text={color}>
+                          <ToggleGroupItem
+                            value={color}
+                            aria-label={color}
+                            className="size-[18px] rounded-full border-2 border-transparent hover:border-foreground aria-pressed:border-foreground"
+                            style={{ backgroundColor: color }}
+                          />
+                        </Hint>
+                      ))}
+                    </ToggleGroup>
+                  </PopoverContent>
+                </Popover>
 
                 {editingTag === tag.name ? (
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -134,31 +162,14 @@ export function TagManager({ tags, projects, onRename }: TagManagerProps) {
                 </div>
               </div>
 
-              {colorPickerTag === tag.name && (
-                <div className="color-picker" role="group" aria-label={`Choose color for ${tag.name}`}>
-                  {tagColors.map((color) => (
-                    <button
-                      title={color}
-                      key={color}
-                      className={`color-picker__swatch ${
-                        (tag.color ?? defaults[index % defaults.length]) === color
-                          ? 'color-picker__swatch--selected'
-                          : ''
-                      }`}
-                      style={{ backgroundColor: color }}
-                      onClick={() => handleColorChange(tag.name, color)}
-                    />
-                  ))}
-                </div>
-              )}
-              {confirmDelete === tag.name && (
-                <ConfirmDialog
-                  message={`Delete tag "${tag.name}"? It will be removed from all projects.`}
-                  confirmLabel="Delete"
-                  onConfirm={() => handleDelete(tag.name)}
-                  onCancel={() => setConfirmDelete(null)}
-                />
-              )}
+              <ConfirmDialog
+                open={confirmDelete === tag.name}
+                title={`Delete tag "${tag.name}"?`}
+                description="It will be removed from all projects."
+                confirmLabel="Delete"
+                onConfirm={() => handleDelete(tag.name)}
+                onCancel={() => setConfirmDelete(null)}
+              />
             </div>
           ))}
         </div>

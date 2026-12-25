@@ -1,4 +1,12 @@
 import { useRef } from 'react';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
+import { Kbd } from '@/components/ui/kbd';
+import { Hint } from './Hint.js';
 
 interface SearchBarProps {
   remote: boolean;
@@ -8,38 +16,51 @@ interface SearchBarProps {
 
 export function SearchBar({ remote, value, onChange }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const label = remote ? 'Search hosts' : 'Search projects';
 
   return (
-    <div className="search-bar">
-      <span className="search-bar__icon">
-        <span className="codicon codicon-search" />
-      </span>
-      <input
-        ref={inputRef}
-        className="search-bar__input"
-        type="text"
-        aria-label={remote ? 'Search hosts' : 'Search projects'}
-        placeholder={remote ? 'Search hosts' : 'Search projects'}
-        title={remote ? 'Find by alias, host or user' : 'Search by name, path, tag, host or group'}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onChange('');
-        }}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {!value && <kbd aria-hidden="true">/</kbd>}
-      {value && (
-        <button
-          className="icon-button search-bar__clear"
-          onClick={() => {
-            onChange('');
-            inputRef.current?.focus();
+    <InputGroup>
+      <InputGroupAddon>
+        <span aria-hidden="true" className="codicon codicon-search" />
+      </InputGroupAddon>
+      <Hint
+        hoverOnly
+        text={remote ? 'Find by alias, host or user' : 'Search by name, path, tag, host or group'}
+      >
+        <InputGroupInput
+          ref={inputRef}
+          className="search-bar__input"
+          aria-label={label}
+          aria-description={
+            remote ? 'Find by alias, host or user' : 'Search by name, path, tag, host or group'
+          }
+          placeholder={label}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onChange('');
           }}
-          title="Clear search"
-        >
-          <span className="codicon codicon-close" />
-        </button>
-      )}
-    </div>
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Hint>
+      <InputGroupAddon align="inline-end">
+        {value ? (
+          <Hint text="Clear search">
+            <InputGroupButton
+              aria-label="Clear search"
+              onClick={() => {
+                onChange('');
+                inputRef.current?.focus();
+              }}
+            >
+              <span aria-hidden="true" className="codicon codicon-close" />
+            </InputGroupButton>
+          </Hint>
+        ) : (
+          <Kbd aria-hidden="true" className="mr-(--space-xxs) group-focus-within/input-group:hidden">
+            /
+          </Kbd>
+        )}
+      </InputGroupAddon>
+    </InputGroup>
   );
 }

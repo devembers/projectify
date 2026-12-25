@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { Project } from '../../types.js';
 import { ProjectList, type ListProps } from './ProjectList.js';
 import { TagManager } from './TagManager.js';
@@ -26,6 +28,16 @@ export function TagFilterView({
     }
   };
 
+  const manager = (
+    <TagManager
+      tags={tags}
+      projects={allProjects}
+      onRename={(oldName, newName) =>
+        onSelectedTagsChange(selectedTags.map((t) => (t === oldName ? newName : t)))
+      }
+    />
+  );
+
   return (
     <div className="tag-filter-view">
       {tags.length > 0 && (
@@ -40,30 +52,34 @@ export function TagFilterView({
             />
           ))}
           {selectedTags.length > 0 && (
-            <button className="filter-chip filter-chip--clear" onClick={() => onSelectedTagsChange([])}>
-              <span className="codicon codicon-close" /> Clear
-            </button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-h-[calc(20px+var(--row-gap)*2)] gap-[5px] py-0 text-xs [--icon-size:13px]"
+              onClick={() => onSelectedTagsChange([])}
+            >
+              <span aria-hidden="true" className="codicon codicon-close" /> Clear
+            </Button>
           )}
         </div>
       )}
 
-      {tags.length > 0 && (
-        <button
-          className="tag-filter-view__management-toggle"
-          aria-expanded={managing}
-          onClick={() => setManaging(!managing)}
-        >
-          <span className={`codicon codicon-chevron-${managing ? 'down' : 'right'}`} /> Manage tags
-        </button>
-      )}
-      {(managing || !tags.length) && (
-        <TagManager
-          tags={tags}
-          projects={allProjects}
-          onRename={(oldName, newName) =>
-            onSelectedTagsChange(selectedTags.map((t) => (t === oldName ? newName : t)))
-          }
-        />
+      {tags.length > 0 ? (
+        <Collapsible open={managing} onOpenChange={setManaging}>
+          <CollapsibleTrigger
+            render={<Button variant="row" size="none" />}
+            className="section-header w-full gap-(--space-xs) rounded-none px-(--gutter) font-semibold hover:bg-accent"
+          >
+            <span
+              aria-hidden="true"
+              className={`codicon codicon-chevron-${managing ? 'down' : 'right'}`}
+            />{' '}
+            Manage tags
+          </CollapsibleTrigger>
+          <CollapsibleContent>{manager}</CollapsibleContent>
+        </Collapsible>
+      ) : (
+        manager
       )}
       {allProjects.length > 0 && <ProjectList {...listProps} flat />}
     </div>

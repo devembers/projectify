@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import type { Project, Tag } from '../../types.js';
 import { displayPath } from '../../shared/location.js';
 import { postMessage } from '../vscodeApi.js';
@@ -6,6 +9,7 @@ import { TagBadgeByName } from './TagBadge.js';
 import { IconButton } from './IconButton.js';
 import { EditDialog } from './EditDialog.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { Hint } from './Hint.js';
 import { IconPicker } from './IconPicker.js';
 
 interface ProjectCardProps {
@@ -57,8 +61,7 @@ export function ProjectCard({
     setEditing(false);
   };
 
-  const handleToggleFavorite = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleToggleFavorite = () => {
     postMessage({ type: 'action:toggleFavorite', projectId: project.id });
   };
 
@@ -77,104 +80,117 @@ export function ProjectCard({
 
   const iconName = !project.isAvailable ? 'warning' : (project.customIcon ?? 'code');
 
+  const status = isCurrent ? 'Current project' : isActive ? 'Open in another window' : '';
   const showEmoji = project.isAvailable && project.emoji;
 
   return (
-    <div>
-      <div className={cardClass} onClick={handleOpen}>
-        <div className="project-card__top-row">
-          <button
-            aria-label={`Change icon for ${project.name}`}
-            className="project-card__icon project-card__icon--clickable"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowIconPicker(!showIconPicker);
-            }}
-            title="Change icon"
-          >
-            {showEmoji ? (
-              <span className="project-card__emoji">{project.emoji}</span>
-            ) : (
-              <span className={`codicon codicon-${iconName}`} />
-            )}
-          </button>
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      <Popover open={showIconPicker} onOpenChange={setShowIconPicker}>
+        <div className={cardClass} onClick={handleOpen}>
+          <div className="project-card__top-row">
+            <Hint text="Change icon">
+              <PopoverTrigger
+                render={<Button variant="row" size="none" />}
+                aria-label={`Change icon for ${project.name}`}
+                className="project-card__icon h-(--action-size) w-(--icon-size) justify-center text-[length:var(--icon-size)] hover:bg-accent"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {showEmoji ? (
+                  <span>{project.emoji}</span>
+                ) : (
+                  <span aria-hidden="true" className={`codicon codicon-${iconName}`} />
+                )}
+              </PopoverTrigger>
+            </Hint>
 
-          {editing ? (
-            <div className="project-card__name--editing" onClick={(e) => e.stopPropagation()}>
-              <EditDialog
-                initialValue={project.name}
-                onConfirm={handleEditConfirm}
-                onCancel={() => setEditing(false)}
+            {editing ? (
+              <div className="project-card__name--editing" onClick={(e) => e.stopPropagation()}>
+                <EditDialog
+                  initialValue={project.name}
+                  onConfirm={handleEditConfirm}
+                  onCancel={() => setEditing(false)}
+                />
+              </div>
+            ) : (
+              <Hint
+                hoverOnly
+                text={[status, displayPath(project), 'Alt+click to open in a new window · F2 to rename']
+                  .filter(Boolean)
+                  .join('\n')}
+              >
+                <Button
+                  variant="row"
+                  size="none"
+                  className="project-card__name min-w-0 flex-1 text-base focus-visible:outline-none"
+                  data-navigate
+                  aria-current={isCurrent || undefined}
+                  onKeyDown={(e) => {
+                    if (e.key === 'F2') {
+                      e.preventDefault();
+                      setEditing(true);
+                    }
+                  }}
+                  onDoubleClick={handleDoubleClick}
+                >
+                  <span className="project-card__label">{project.name}</span>
+                  {status && (
+                    <span
+                      role="img"
+                      aria-label={status}
+                      className={`project-card__status-dot ${isCurrent ? 'project-card__status-dot--current' : 'project-card__status-dot--active'}`}
+                    />
+                  )}
+                </Button>
+              </Hint>
+            )}
+            <div className="project-card__actions">
+              <IconButton
+                icon="settings-gear"
+                title="Configure"
+                onClick={() => onConfigure(project.id)}
+              />
+              <IconButton
+                className={
+                  project.isFavorite
+                    ? 'starred text-starred not-data-disabled:hover:text-starred'
+                    : undefined
+                }
+                icon={project.isFavorite ? 'star-full' : 'star-empty'}
+                title={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                onClick={handleToggleFavorite}
+              />
+              <CollapsibleTrigger
+                render={
+                  <IconButton
+                    icon="ellipsis"
+                    title="More actions"
+                    aria-label={`More actions for ${project.name}`}
+                  />
+                }
               />
             </div>
-          ) : (
-            <button
-              className="project-card__name"
-              data-navigate
-              aria-current={isCurrent || undefined}
-              onKeyDown={(e) => {
-                if (e.key === 'F2') {
-                  e.preventDefault();
-                  setEditing(true);
-                }
-              }}
-              onDoubleClick={handleDoubleClick}
-              title={`${displayPath(project)}\nAlt+click to open in a new window · F2 to rename`}
-            >
-              <span className="project-card__label">{project.name}</span>
-              {(isCurrent || isActive) && (
-                <span
-                  className={`project-card__status-dot ${isCurrent ? 'project-card__status-dot--current' : 'project-card__status-dot--active'}`}
-                  title={isCurrent ? 'Current project' : 'Open in another window'}
-                />
+          </div>
+          {(project.remoteHost || (showGroup && project.group)) && (
+            <div className="project-card__meta">
+              {showGroup && project.group && <span>{project.group}</span>}
+              {project.remoteHost && (
+                <span className="project-card__remote">
+                  <span aria-hidden="true" className="codicon codicon-remote" />
+                  {project.remoteHost}
+                  {remoteAliases.length > 0 && ` (${remoteAliases.join(', ')})`}
+                </span>
               )}
-            </button>
+            </div>
           )}
-          <div className="project-card__actions">
-            <IconButton icon="settings-gear" title="Configure" onClick={() => onConfigure(project.id)} />
-            <IconButton
-              className={project.isFavorite ? 'starred' : undefined}
-              icon={project.isFavorite ? 'star-full' : 'star-empty'}
-              title={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              onClick={handleToggleFavorite}
-            />
-            <button
-              className="icon-button"
-              aria-expanded={expanded}
-              title="More actions"
-              aria-label={`More actions for ${project.name}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setExpanded(!expanded);
-                setConfirmingRemove(false);
-              }}
-            >
-              <span className="codicon codicon-ellipsis" />
-            </button>
-          </div>
+          {project.tags.length > 0 && (
+            <div className="project-card__tags">
+              {project.tags.map((tagName) => (
+                <TagBadgeByName key={tagName} name={tagName} allTags={tags} />
+              ))}
+            </div>
+          )}
         </div>
-        {(project.remoteHost || (showGroup && project.group)) && (
-          <div className="project-card__meta">
-            {showGroup && project.group && <span>{project.group}</span>}
-            {project.remoteHost && (
-              <span className="project-card__remote">
-                <span className="codicon codicon-remote" />
-                {project.remoteHost}
-                {remoteAliases.length > 0 && ` (${remoteAliases.join(', ')})`}
-              </span>
-            )}
-          </div>
-        )}
-        {project.tags.length > 0 && (
-          <div className="project-card__tags">
-            {project.tags.map((tagName) => (
-              <TagBadgeByName key={tagName} name={tagName} allTags={tags} />
-            ))}
-          </div>
-        )}
-      </div>
-      {expanded && (
-        <div className="project-tools">
+        <CollapsibleContent className="project-tools">
           <code>{displayPath(project)}</code>
           {!project.isAvailable && (
             <div className="field-error">Folder unavailable. Check the path in Configure.</div>
@@ -209,22 +225,13 @@ export function ProjectCard({
             <IconButton icon="edit" title="Rename" onClick={() => setEditing(true)} />
             <IconButton icon="trash" title="Remove" danger onClick={() => setConfirmingRemove(true)} />
           </div>
-        </div>
-      )}
+        </CollapsibleContent>
 
-      {showIconPicker && (
-        <div style={{ position: 'relative', zIndex: 20 }}>
-          <IconPicker
-            currentIcon={project.customIcon ?? null}
-            onSelect={handleIconSelect}
-            onClose={() => setShowIconPicker(false)}
-          />
-        </div>
-      )}
+        <IconPicker currentIcon={project.customIcon ?? null} onSelect={handleIconSelect} />
 
-      {confirmingRemove && (
         <ConfirmDialog
-          message={`Remove "${project.name}"?`}
+          open={confirmingRemove}
+          title={`Remove "${project.name}"?`}
           confirmLabel="Remove"
           onConfirm={() => {
             postMessage({ type: 'action:removeProject', projectId: project.id });
@@ -232,7 +239,7 @@ export function ProjectCard({
           }}
           onCancel={() => setConfirmingRemove(false)}
         />
-      )}
-    </div>
+      </Popover>
+    </Collapsible>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { IconButton } from './IconButton.js';
 import { TagBadgeByName } from './TagBadge.js';
 import type { Project, Tag } from '../../types.js';
@@ -32,12 +33,12 @@ export function ProjectPanel({ title, submit, disabled, children, onClose, onSub
       </header>
       <div className="project-panel__body">{children}</div>
       <footer className="project-panel__footer">
-        <button className="panel-btn" onClick={onClose}>
+        <Button variant="secondary" onClick={onClose}>
           Cancel
-        </button>
-        <button className="panel-btn panel-btn--primary" disabled={disabled} onClick={onSubmit}>
+        </Button>
+        <Button disabled={disabled} onClick={onSubmit}>
           {submit}
-        </button>
+        </Button>
       </footer>
     </section>
   );
@@ -61,7 +62,7 @@ export function ProjectPreview({
   return (
     <section className="project-preview" aria-label="Project preview">
       <span className="project-preview__icon">
-        {emoji || <span className={`codicon codicon-${icon ?? 'code'}`} />}
+        {emoji || <span aria-hidden="true" className={`codicon codicon-${icon ?? 'code'}`} />}
       </span>
       <div>
         <strong>{name.trim() || 'Untitled project'}</strong>

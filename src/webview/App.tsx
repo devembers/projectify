@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { postMessage, onMessage, getPersistedState, setPersistedState } from './vscodeApi.js';
 import type { Project, Tag, SSHHost } from '../types.js';
 import type { WebViewConfig, HostToWebviewMessage } from '../shared/protocol.js';
@@ -265,7 +266,10 @@ export function App() {
     function focusSearch(e: KeyboardEvent) {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented)
         return;
-      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))
+      if (
+        e.target instanceof Element &&
+        e.target.closest('input, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]')
+      )
         return;
       const search = document.querySelector<HTMLInputElement>('.search-bar__input');
       if (!search) return;
@@ -327,15 +331,14 @@ export function App() {
     if (initialized) postMessage({ type: 'state:toolbar', screen, rows, groups });
   }, [initialized, screen, rows, groups]);
 
-  const appClass = [
-    'app',
-    config.dense && 'app--dense',
-    config.uppercaseHeaders && 'app--uppercase',
-    config.modern === false && 'app--classic',
-    compact && 'app--compact',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  // Set these on the root element: popups render in portals outside the app element.
+  useLayoutEffect(() => {
+    const { classList } = document.documentElement;
+    classList.toggle('app--dense', config.dense);
+    classList.toggle('app--uppercase', config.uppercaseHeaders);
+    classList.toggle('app--classic', config.modern === false);
+  }, [config]);
+  const appClass = compact ? 'app app--compact' : 'app';
 
   // Show config panel if a project is being configured
   if (configuringProject) {
@@ -388,17 +391,21 @@ export function App() {
     resetFilters,
   };
   return (
-    <div className={appClass} onKeyDown={navigate}>
+    <Tabs
+      value={viewMode}
+      onValueChange={(mode: ViewMode) => setViewMode(mode)}
+      className={appClass}
+      onKeyDown={navigate}
+    >
       <Toolbar
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
         searchQuery={viewMode === 'remote' ? hostQuery : searchQuery}
         onSearchChange={viewMode === 'remote' ? setHostQuery : setSearchQuery}
         scope={scope}
         onScopeChange={setScope}
         counts={{ all: projects.length, open: scopes.open.length, favorites: scopes.favorites.length }}
       />
-      <div className="app-content" key={viewMode}>
+      <TabsContent className="app-content" key={viewMode} value={viewMode} tabIndex={-1}>
         {viewMode === 'groups' &&
           (projects.length === 0 ? (
             <EmptyState onAddProject={() => setAddPanel({})} />
@@ -428,7 +435,7 @@ export function App() {
             onAdd={(host) => setAddPanel({ host: host.host, path: hostPath(host, remotePaths) })}
           />
         )}
-      </div>
-    </div>
+      </TabsContent>
+    </Tabs>
   );
 }

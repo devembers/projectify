@@ -1,10 +1,12 @@
 import type { ViewMode } from '../App.js';
 import type { Scope } from '../utils/projectHelpers.js';
+import { TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Hint } from './Hint.js';
 import { SearchBar } from './SearchBar.js';
 
 interface ToolbarProps {
   viewMode: ViewMode;
-  onViewModeChange: (mode: ViewMode) => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   scope: Scope;
@@ -25,7 +27,6 @@ const scopes = [
 
 export function Toolbar({
   viewMode,
-  onViewModeChange,
   searchQuery,
   onSearchChange,
   scope,
@@ -35,32 +36,36 @@ export function Toolbar({
   const remote = viewMode === 'remote';
   return (
     <div className="toolbar">
-      <nav className="toolbar-tabs" aria-label="Project views">
+      <TabsList aria-label="Project views">
         {tabs.map(({ mode, label, icon }) => (
-          <button
-            key={mode}
-            title={label}
-            aria-label={label}
-            aria-pressed={viewMode === mode}
-            className="toolbar-tab"
-            onClick={() => onViewModeChange(mode)}
-          >
-            <span className={`codicon codicon-${icon}`} />
-            <span>{label}</span>
-          </button>
+          <Hint key={mode} text={label}>
+            <TabsTrigger
+              value={mode}
+              aria-label={label}
+              className="toolbar-tab [text-transform:var(--heading-transform,none)] max-[270px]:px-(--space-sm) max-[210px]:w-8"
+            >
+              <span aria-hidden="true" className={`codicon codicon-${icon}`} />
+              <span>{label}</span>
+            </TabsTrigger>
+          </Hint>
         ))}
-      </nav>
+      </TabsList>
       {(remote || counts.all > 0) && (
         <SearchBar value={searchQuery} onChange={onSearchChange} remote={remote} />
       )}
       {!remote && counts.all > 0 && (
-        <div className="scopes" role="group" aria-label="Show projects">
+        <ToggleGroup
+          className="scopes"
+          aria-label="Show projects"
+          value={[scope]}
+          onValueChange={([next]) => next && onScopeChange(next)}
+        >
           {scopes.map(([value, label]) => (
-            <button key={value} aria-pressed={scope === value} onClick={() => onScopeChange(value)}>
+            <ToggleGroupItem key={value} value={value}>
               {label} <span>{counts[value]}</span>
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
       )}
     </div>
   );

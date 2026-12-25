@@ -25,11 +25,19 @@
   --fg-error: var(--vscode-errorForeground);
   --fg-warning: var(--vscode-list-warningForeground, var(--vscode-editorWarning-foreground, #cca700));
 
+  --fg-popover: var(--vscode-editorWidget-foreground, var(--fg-primary));
+
+  --bg-tooltip: var(--vscode-editorHoverWidget-background, var(--bg-secondary));
+  --fg-tooltip: var(--vscode-editorHoverWidget-foreground, var(--fg-popover));
+  --border-tooltip: var(--vscode-editorHoverWidget-border, var(--border-primary));
+  --bg-overlay: color-mix(in srgb, var(--vscode-widget-shadow, #000) 60%, transparent);
+
   --border-primary: var(
     --vscode-contrastBorder,
     var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border, transparent))
   );
   --border-input: var(--vscode-input-border, var(--vscode-contrastBorder, transparent));
+  --border-button: var(--vscode-button-border, transparent);
   --border-focus: var(--vscode-focusBorder);
   --border-secondary: var(--vscode-button-secondaryBorder, var(--vscode-contrastBorder, transparent));
   --radius-sm: var(--vscode-cornerRadius-small, 3px);
@@ -60,6 +68,7 @@
   --input-padding: 3px;
 }
 
+/* App.tsx sets these on the root element so that popups in portals inherit them. */
 .app--dense {
   --header-height: 22px;
   --gutter: var(--space-xs);

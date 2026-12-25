@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import type { Project, Tag } from '../../types.js';
 import { ProjectCard } from './ProjectCard.js';
 import { GroupHeader } from './GroupHeader.js';
@@ -117,9 +119,11 @@ export function ProjectList({
   if (!projects.length) {
     return (
       <div className="project-list--empty" role="status">
-        <span className="codicon codicon-search-stop" />
+        <span aria-hidden="true" className="codicon codicon-search-stop" />
         No matching projects
-        <button onClick={resetFilters}>Clear filters</button>
+        <Button variant="link" size="none" onClick={resetFilters}>
+          Clear filters
+        </Button>
       </div>
     );
   }
@@ -150,24 +154,29 @@ export function ProjectList({
     );
   }
 
+  function toggleHandler(path: string) {
+    return (_open: boolean, { event }: { event: Event }) =>
+      onToggleGroup?.(path, event instanceof MouseEvent && event.altKey);
+  }
+
   function renderGroupNode(node: GroupTreeNode) {
     const collapsed = collapsedGroups.includes(node.path);
     return (
-      <div key={node.path}>
+      <Collapsible key={node.path} open={!collapsed} onOpenChange={toggleHandler(node.path)}>
         <GroupHeader
           label={node.name}
           count={countAllProjects(node)}
           collapsed={collapsed}
           onToggle={(recursive) => onToggleGroup?.(node.path, recursive)}
-          onRename={(newName) => postMessage({ type: 'action:renameGroup', oldPath: node.path, newName })}
+          onRename={(newName) =>
+            postMessage({ type: 'action:renameGroup', oldPath: node.path, newName })
+          }
         />
-        {!collapsed && (
-          <div className="tree-branch">
-            {node.projects.map(renderCard)}
-            {node.children.map(renderGroupNode)}
-          </div>
-        )}
-      </div>
+        <CollapsibleContent className="tree-branch">
+          {node.projects.map(renderCard)}
+          {node.children.map(renderGroupNode)}
+        </CollapsibleContent>
+      </Collapsible>
     );
   }
 
@@ -175,17 +184,19 @@ export function ProjectList({
   return (
     <div className="project-list">
       {favorites.length > 0 && (
-        <div>
+        <Collapsible open={!favoritesCollapsed} onOpenChange={toggleHandler('__favorites__')}>
           <GroupHeader
             label="Favorites"
             count={favorites.length}
             collapsed={favoritesCollapsed}
             onToggle={(recursive) => onToggleGroup?.('__favorites__', recursive)}
           />
-          {!favoritesCollapsed && <div className="tree-branch">{favorites.map(renderCard)}</div>}
-        </div>
+          <CollapsibleContent className="tree-branch">{favorites.map(renderCard)}</CollapsibleContent>
+        </Collapsible>
       )}
-      {ungrouped.length > 0 && <div className="project-list__ungrouped">{ungrouped.map(renderCard)}</div>}
+      {ungrouped.length > 0 && (
+        <div className="project-list__ungrouped">{ungrouped.map(renderCard)}</div>
+      )}
       {roots.map(renderGroupNode)}
     </div>
   );

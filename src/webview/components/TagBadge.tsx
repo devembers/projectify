@@ -1,4 +1,5 @@
 import type { Tag } from '../../types.js';
+import { Badge } from '@/components/ui/badge';
 import { useTheme, getDefaultColors, getTagBadgeStyle } from '../utils/themeUtils.js';
 
 interface TagBadgeProps {
@@ -10,9 +11,9 @@ export function TagBadge({ tag, allTags }: TagBadgeProps) {
   const themeKind = useTheme();
   const color = tag.color ?? getDefaultColor(tag.name, allTags, themeKind);
   return (
-    <span className="tag-badge" style={getTagBadgeStyle(color, themeKind)}>
+    <Badge variant="tag" className="tag-badge" style={getTagBadgeStyle(color, themeKind)}>
       {tag.name}
-    </span>
+    </Badge>
   );
 }
 
@@ -22,13 +23,17 @@ export function TagBadgeByName({ name, allTags }: { name: string; allTags: Tag[]
   const tag = allTags.find((t) => t.name === name);
   const color = tag?.color ?? getDefaultColor(name, allTags, themeKind);
   return (
-    <span className="tag-badge" style={getTagBadgeStyle(color, themeKind)}>
+    <Badge variant="tag" className="tag-badge" style={getTagBadgeStyle(color, themeKind)}>
       {name}
-    </span>
+    </Badge>
   );
 }
 
-function getDefaultColor(name: string, allTags: Tag[], themeKind: Parameters<typeof getDefaultColors>[0]): string {
+function getDefaultColor(
+  name: string,
+  allTags: Tag[],
+  themeKind: Parameters<typeof getDefaultColors>[0],
+): string {
   const colors = getDefaultColors(themeKind);
   const idx = allTags.findIndex((t) => t.name === name);
   return colors[(idx >= 0 ? idx : hashStr(name)) % colors.length];

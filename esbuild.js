@@ -1,7 +1,32 @@
+const { readFile } = require("node:fs/promises");
 const esbuild = require("esbuild");
+const postcss = require("postcss");
+const tailwindcss = require("@tailwindcss/postcss");
 
 const production = process.argv.includes("--production");
 const watch = process.argv.includes("--watch");
+
+// The webview must run in the Chromium of the oldest VS Code in `engines` (1.85, Electron 25).
+const webviewTarget = "chrome114";
+
+// Compile Tailwind while bundling, so the webview loads one static stylesheet.
+const tailwindPlugin = {
+  name: "tailwind",
+  setup(build) {
+    const processor = postcss([tailwindcss({ optimize: production })]);
+    build.onLoad({ filter: /[\\/]styles[\\/]index\.css$/ }, async ({ path }) => {
+      const result = await processor.process(await readFile(path, "utf8"), { from: path });
+      const files = (type, key) =>
+        result.messages.filter((message) => message.type === type).map((message) => message[key]);
+      return {
+        contents: result.css,
+        loader: "css",
+        watchFiles: [path, ...files("dependency", "file")],
+        watchDirs: files("dir-dependency", "dir"),
+      };
+    });
+  },
+};
 
 async function main() {
   // Extension host build (Node.js / CommonJS)
@@ -39,12 +64,14 @@ async function main() {
     sourcemap: !production,
     sourcesContent: false,
     platform: "browser",
+    target: webviewTarget,
     outfile: "dist/webview.js",
     jsx: "automatic",
     assetNames: "[name]",
     loader: { ".ttf": "file", ".svg": "dataurl" },
     logLevel: "info",
     plugins: [
+      tailwindPlugin,
       {
         name: "watch-plugin",
         setup(build) {

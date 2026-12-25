@@ -1,8 +1,13 @@
 import { useState, useEffect } from 'react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Toggle } from '@/components/ui/toggle';
 import type { SSHHost, Project } from '../../types.js';
 import { normalizeGroup } from '../../shared/location.js';
 import { postMessage } from '../vscodeApi.js';
 import { GroupInput } from './GroupInput.js';
+import { IconButton } from './IconButton.js';
 import { PathInput } from './PathInput.js';
 import { locationError, ProjectPanel, ProjectPreview } from './ProjectPanel.js';
 import { hostLabel } from '../utils/hosts.js';
@@ -71,31 +76,30 @@ export function AddProjectPanel({
       onClose={onClose}
       onSubmit={submit}
     >
-      <div className="add-panel__tabs" role="group" aria-label="Project type">
-        <button aria-pressed={!ssh} onClick={() => setTab('local')}>
-          <span className="codicon codicon-folder" /> Local
-        </button>
-        <button aria-pressed={ssh} onClick={() => setTab('ssh')}>
-          <span className="codicon codicon-remote" /> SSH
-        </button>
-      </div>
-      <div className="project-config__section">
-        <h3 className="project-config__section-title">Location</h3>
-        {ssh ? (
-          <>
+      <Tabs className="gap-(--section-gap)" value={tab} onValueChange={(next: Tab) => setTab(next)}>
+        <TabsList aria-label="Project type">
+          <TabsTrigger value="local" className="flex-1 rounded-md">
+            <span aria-hidden="true" className="codicon codicon-folder" /> Local
+          </TabsTrigger>
+          <TabsTrigger value="ssh" className="flex-1 rounded-md">
+            <span aria-hidden="true" className="codicon codicon-remote" /> SSH
+          </TabsTrigger>
+        </TabsList>
+        <div className="project-config__section">
+          <h3 className="project-config__section-title">Location</h3>
+          <TabsContent value="ssh" tabIndex={-1} className="project-config__section">
             <div className="project-config__field">
-              <label htmlFor="sshHost">SSH host</label>
-              <input
+              <Label htmlFor="sshHost">SSH host</Label>
+              <Input
                 autoFocus
                 id="sshHost"
-                className="panel-input"
                 placeholder="Alias or hostname"
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
               />
               {sshHosts.length > 0 && (
-                <div className="add-panel__host-list" aria-label="SSH config hosts">
+                <div className="add-panel__host-list" role="group" aria-label="SSH config hosts">
                   {sshHosts
                     .filter(
                       (h) =>
@@ -106,19 +110,24 @@ export function AddProjectPanel({
                           .includes(host.trim().toLowerCase()),
                     )
                     .map((h) => (
-                      <button
+                      <Toggle
                         key={h.host}
+                        variant="row"
+                        size="lg"
                         className="add-panel__host"
-                        aria-pressed={target === h.host}
-                        onClick={() => {
+                        pressed={target === h.host}
+                        onPressedChange={() => {
                           setHost(h.host);
                           document.getElementById('remotePath')?.focus();
                         }}
                       >
-                        <span className={`codicon codicon-${target === h.host ? 'check' : 'remote'}`} />
+                        <span
+                          aria-hidden="true"
+                          className={`codicon codicon-${target === h.host ? 'check' : 'remote'}`}
+                        />
                         <span>{h.host}</span>
                         {hostLabel(h) !== h.host && <small>{hostLabel(h)}</small>}
-                      </button>
+                      </Toggle>
                     ))}
                 </div>
               )}
@@ -127,51 +136,47 @@ export function AddProjectPanel({
               </span>
             </div>
             <div className="project-config__field">
-              <label htmlFor="remotePath">Remote path</label>
-              <input
+              <Label htmlFor="remotePath">Remote path</Label>
+              <Input
                 id="remotePath"
-                className="panel-input"
                 placeholder="/home/user/project"
                 value={remotePath}
                 onChange={(e) => setRemotePath(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
               />
             </div>
-          </>
-        ) : (
-          <div className="project-config__field">
-            <label htmlFor="folderPath">Folder path</label>
+          </TabsContent>
+          <TabsContent value="local" tabIndex={-1} className="project-config__field">
+            <Label htmlFor="folderPath">Folder path</Label>
             <div className="add-panel__input-row">
               <PathInput
-                className="panel-input"
                 placeholder="/path/to/project"
                 value={localPath}
                 onChange={setLocalPath}
                 onSubmit={submit}
               />
-              <button
-                className="panel-btn"
+              <IconButton
+                variant="secondary"
+                icon="folder-opened"
                 title="Browse"
+                className="h-auto w-auto px-(--space-md)"
                 onClick={() => postMessage({ type: 'action:browseLocalFolder' })}
-              >
-                <span className="codicon codicon-folder-opened" />
-              </button>
+              />
             </div>
-          </div>
-        )}
-        {error && (
-          <div className="field-error" role="alert">
-            {error}
-          </div>
-        )}
-      </div>
+          </TabsContent>
+          {error && (
+            <div className="field-error" role="alert">
+              {error}
+            </div>
+          )}
+        </div>
+      </Tabs>
       <div className="project-config__section">
         <h3 className="project-config__section-title">Organization</h3>
         <div className="project-config__field">
-          <label htmlFor="name">Name</label>
-          <input
+          <Label htmlFor="name">Name</Label>
+          <Input
             id="name"
-            className="panel-input"
             placeholder="Project display name"
             value={name}
             aria-label="Project name"
@@ -180,9 +185,8 @@ export function AddProjectPanel({
           />
         </div>
         <div className="project-config__field">
-          <label htmlFor="group">Group</label>
+          <Label htmlFor="group">Group</Label>
           <GroupInput
-            className="panel-input"
             placeholder="Work/Frontend"
             value={group}
             onChange={setGroup}

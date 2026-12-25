@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { Input } from '@/components/ui/input';
 
 interface EditDialogProps {
   initialValue: string;
@@ -30,9 +31,9 @@ export function EditDialog({ initialValue, onConfirm, onCancel, placeholder }: E
   };
 
   return (
-    <input
+    <Input
       ref={inputRef}
-      className="project-card__name-input"
+      className="px-(--space-xs) py-px"
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={handleKeyDown}
